@@ -3,7 +3,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["httpx>=0.27", "wordfreq>=3.1", "github-copilot-sdk>=1.0"]
 # ///
-"""Read a Markdown text bit by bit like a human, and report where a reader gets bored, lost or leaves.
+"""Read a Markdown text bit by bit like a human: does it reach its goal, and where do they get bored, lost or leave?
 
 Eyes  - code: word by word, short common words get skipped, long rare ones take longer (after E-Z Reader).
 Mind  - Jev: judges each bit from only what was read so far, never what comes next.
@@ -29,6 +29,8 @@ import httpx
 from wordfreq import zipf_frequency
 
 READERS = {
+    "power-user": "Power user and developer on Linux, several terminals open. Hates fluff, wants the point first, likes data.",
+    "beginner": "Installed Claude Code last week. Does not know what a plugin or mod is and is a bit afraid of breaking things.",
     "newcomer": "Developer who followed a link and has never heard of this. Wants to know fast: what is it, is it for me?",
     "skimmer": "Developer with ADHD and ten open tabs. Curious, but gone the moment a line gives nothing.",
     "non-native": "Developer whose English is a second language. Knows technical words, stumbles over idioms and long sentences.",
@@ -45,6 +47,53 @@ TROUBLE = {
     "repeats": "Says something the reader already knows from earlier",
     "irrelevant": "True, but this reader doesn't care",
     "too_early": "Matters, but the reader isn't ready for it yet",
+}
+# Thinking abilities, each can be switched off with --without to see what it is worth.
+# Surprise, fading memories and lingering confusion were tried too: they made the reader notice damage less.
+ABILITIES = {
+    "glance": "looks at title, headings, bold and code before reading",
+    "goals": "arrives with questions and notices which stay open",
+    "doubt": "remembers claims it does not believe or that worry it",
+}
+# What the text is for: the questions a reader arrives with, and what counts as success.
+GOALS = {
+    "install": {
+        "now": "If this reader had to decide right now, would they install it?",
+        "end": "Does this reader install it now?",
+        "questions": {
+            "what": "What is this?",
+            "benefit": "What do I get from it?",
+            "fit": "Does it work on my system?",
+            "how": "How do I install or start it?",
+            "risk": "What does it cost me, and is it safe?",
+        },
+        "against": {
+            "nothing": "Nothing speaks against it",
+            "unclear": "Doesn't really get what it is or does",
+            "no_need": "Gets it, but doesn't need it",
+            "distrust": "Doesn't believe it or is worried about safety, privacy or cost",
+            "effort": "Too much work or doesn't know how to install it",
+            "fit": "Not sure it works on their system",
+        },
+        "readers": ["power-user", "beginner", "newcomer", "skimmer", "non-native"],
+    },
+    "reply": {  # a chat reply from an assistant that did some work
+        "now": "If the message stopped here, would this reader know what happened and what to do next?",
+        "end": "Does this reader know what happened and what to do next?",
+        "questions": {
+            "result": "What came out of it?",
+            "problem": "Did anything go wrong or is anything still open?",
+            "next": "What do I have to do or decide now?",
+        },
+        "against": {
+            "nothing": "Everything needed is clear",
+            "no_result": "The result is missing or buried",
+            "no_next": "Unclear what to do or decide now",
+            "too_long": "Too much text around the point",
+            "terms": "Words or names this reader can't place",
+        },
+        "readers": ["power-user"],
+    },
 }
 SKIM_BELOW, LEAVE_BELOW, LOST_BELOW = 0.35, 0.08, 0.45
 MEMORY = 8  # bits still in mind word for word; before that only headings stay
@@ -98,23 +147,42 @@ def move_eyes(bit, skimming, rng):
     return re.sub(r"…( …)+", "…", " ".join(seen)), ms
 
 
+@dataclass
+class Head:
+    """Everything one reader has in mind."""
+
+    reader: str
+    abilities: set
+    goal: dict
+    memories: list = field(default_factory=list)  # headings start with '# '
+    answered: dict = field(default_factory=dict)  # question -> line
+    doubts: list = field(default_factory=list)
+    first_glance: list = field(default_factory=list)
+
+    def __post_init__(self):
+        self.open_questions = dict(self.goal["questions"])
+
+    def in_mind(self):
+        return [m for m in self.memories[:-MEMORY] if m.startswith("# ")] + self.memories[-MEMORY:]
+
+    def state(self, deciding=False):
+        state = {"reader": READERS[self.reader], "in_mind": self.in_mind()}
+        if "glance" in self.abilities and not deciding:
+            state["saw_at_first_glance"] = self.first_glance
+        if "goals" in self.abilities:
+            state["questions_still_open"] = list(self.open_questions.values())
+        if "doubt" in self.abilities:
+            state["doubts_or_worries_about"] = self.doubts[-3:]
+        return state
+
+
 class Mind:
     def __init__(self, client, model):
         self.client, self.model, self.tokens = client, model, 0
 
-    async def judge(self, state):
-        body = {
-            "model": self.model,
-            "state": state,
-            "questions": {
-                "clear": {"type": "noul", "instructions": "Does this reader understand `just_read`, given only `in_mind`?"},
-                "interest": {"type": "score", "criteria": INTEREST,
-                             "instructions": "How does this reader feel right after `just_read`? '…' marks words they skipped."},
-                "trouble": {"type": "choice", "criteria": TROUBLE,
-                            "instructions": "What is the main problem with `just_read` for this reader at this point?"},
-            },
-        }
-        for attempt in range(4):
+    async def ask(self, state, questions):
+        body = {"model": self.model, "state": state, "questions": questions}
+        for attempt in range(5):
             r = await self.client.post("/v1/systemone", json=body)
             if r.status_code != 429 and r.status_code < 500:
                 break
@@ -122,39 +190,86 @@ class Mind:
         r.raise_for_status()
         data = r.json()
         self.tokens += data["usage"]["input_tokens"] + data["usage"]["output_tokens"]
-        a = data["answers"]
-        return a["clear"]["noul"], a["interest"]["score"], a["trouble"]["choice"]
+        return {name: a.get("noul", a.get("score", a.get("choice"))) for name, a in data["answers"].items()}
+
+    async def judge(self, head, bit, seen):
+        questions = {
+            "clear": {"type": "noul", "instructions": "Does this reader understand `just_read`, given only what is in their mind?"},
+            "interest": {"type": "score", "criteria": INTEREST,
+                         "instructions": "How does this reader feel right after `just_read`? '…' marks words they skipped."},
+            "trouble": {"type": "choice", "criteria": TROUBLE,
+                        "instructions": "What is the main problem with `just_read` for this reader at this point?"},
+            "success": {"type": "noul", "instructions": head.goal["now"]},
+        }
+        if "goals" in head.abilities and head.open_questions:
+            questions["answers"] = {"type": "choice", "criteria": {**head.open_questions, "none": "Answers none of these"},
+                                    "instructions": "Which open question of this reader does `just_read` really answer?"}
+        if "doubt" in head.abilities:
+            questions["doubt"] = {"type": "noul", "instructions":
+                "Does `just_read` make this reader doubt the claim or worry about safety, privacy or cost?"}
+        return await self.ask({**head.state(), "just_read": {"kind": bit.kind, "text": seen}}, questions)
+
+    async def decide(self, head):
+        """The decision uses only what is left in the head, not the text."""
+        return await self.ask(head.state(deciding=True), {
+            "success": {"type": "noul", "instructions": head.goal["end"]},
+            "against": {"type": "choice", "criteria": head.goal["against"], "instructions": "What stands most in the way of that, for this reader?"},
+        })
 
 
-async def read(name, bits, mind, seed):
+def glance(bits):
+    """What jumps out of the page before reading: headings, bold words, first lines of code."""
+    seen = []
+    for bit in bits:
+        if bit.kind == "heading":
+            seen.append("# " + bit.text)
+        elif bit.kind == "code":
+            seen.append(bit.text.strip().split("\n")[0][:80])
+        else:
+            seen += re.findall(r"\*\*(.+?)\*\*", bit.text)
+    return seen
+
+
+async def read(name, bits, mind, seed, abilities, goal):
     """One reader, start to end. Energy falls with boredom, confusion and effort, and rises with interest."""
     rng = random.Random(f"{seed}/{name}")
-    energy, seconds, left_at, memory = 0.65, 0.0, None, []
+    head = Head(name, abilities, goal, first_glance=glance(bits))
+    energy, seconds, left_at, decision = 0.65, 0.0, None, None
     for bit in bits:
         skimming = energy < SKIM_BELOW
         seen, ms = move_eyes(bit, skimming, rng)
-        headings = [m for m in memory[:-MEMORY] if m.startswith("#")]
-        clear, interest, trouble = await mind.judge({
-            "reader": READERS[name],
-            "in_mind": headings + memory[-MEMORY:],
-            "just_read": {"kind": bit.kind, "text": seen},
-        })
-        looked_back = clear < LOST_BELOW and not skimming and bit.kind != "heading"
+        r = await mind.judge(head, bit, seen)
+        looked_back = r["clear"] < LOST_BELOW and not skimming and bit.kind != "heading"
         if looked_back:
             ms *= 2
-        energy += 0.25 * (interest / 4 - 0.45) - 0.08 * (1 - clear) - 0.004 * ms / 1000
+        energy += 0.25 * (r["interest"] / 4 - 0.45) - 0.08 * (1 - r["clear"]) - 0.004 * ms / 1000
         energy = min(1.0, max(0.0, energy))
+
+        if r.get("answers", "none") != "none":
+            head.answered[r["answers"]] = bit.line
+            del head.open_questions[r["answers"]]
+        if r.get("doubt", 0) > 0.5:
+            head.doubts.append(seen)
+        head.memories.append(("# " if bit.kind == "heading" else "") + seen)
+
         if left_at is None:
             seconds += ms / 1000
             if energy < LEAVE_BELOW:
-                left_at = bit.line  # keeps reading, as if paid to, so later lines get judged too
-                energy = SKIM_BELOW
-        bit.reactions[name] = {
-            "clear": clear, "interest": interest, "trouble": trouble,
-            "skimmed": skimming, "looked_back": looked_back, "energy": round(energy, 2),
-        }
-        memory.append(("# " if bit.kind == "heading" else "") + seen)
-    return {"reader": name, "left_at_line": left_at, "seconds": round(seconds)}
+                left_at, decision = bit.line, await mind.decide(head)
+                energy = SKIM_BELOW  # keeps reading, as if paid to, so later lines get judged too
+        bit.reactions[name] = {**r, "skimmed": skimming, "looked_back": looked_back, "energy": round(energy, 2)}
+    decision = decision or await mind.decide(head)
+    return {"reader": name, "left_at_line": left_at, "seconds": round(seconds), **decision,
+            "answered": head.answered, "never_answered": list(head.open_questions) if "goals" in abilities else [],
+            "remembers": head.in_mind(), "doubts": head.doubts}
+
+
+def turning_points(bits, name):
+    """Lines that moved this reader most towards and away from the goal."""
+    steps = []
+    for before, after in zip(bits, bits[1:]):
+        steps.append((after.reactions[name]["success"] - before.reactions[name]["success"], after))
+    return max(steps, key=lambda s: s[0]), min(steps, key=lambda s: s[0])
 
 
 def mean(bit, key):
@@ -200,21 +315,24 @@ async def speak(text, weak, trips, model):
 async def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("file", type=pathlib.Path)
-    ap.add_argument("--readers", nargs="+", choices=READERS, default=list(READERS))
+    ap.add_argument("--readers", nargs="+", choices=READERS, help="default: those that fit --goal")
+    ap.add_argument("--goal", choices=GOALS, default="install", help="install: a README. reply: a chat reply")
     ap.add_argument("--weak", type=int, default=8, help="how many weak spots to report")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--model", default="jev-latest", help="Jev model (mind)")
     ap.add_argument("--voice", default="gpt-6-luna", help="Copilot model (mouth)")
     ap.add_argument("--no-voice", action="store_true", help="scores only, no Copilot")
+    ap.add_argument("--without", nargs="*", choices=ABILITIES, default=[], help="switch thinking abilities off")
     ap.add_argument("--json", type=pathlib.Path, help="also write every reaction to this file")
     args = ap.parse_args()
+    goal = GOALS[args.goal]
 
     text = args.file.read_text()
     bits = split_bits(text)
     headers = {"Authorization": f"Bearer {os.environ['TYPESAFE_API_KEY']}"}
     async with httpx.AsyncClient(base_url="https://api.typesafe.ai", headers=headers, timeout=60) as client:
         mind = Mind(client, args.model)
-        trips = await asyncio.gather(*(read(name, bits, mind, args.seed) for name in args.readers))
+        trips = await asyncio.gather(*(read(name, bits, mind, args.seed, set(ABILITIES) - set(args.without), goal) for name in args.readers or goal["readers"]))
 
     print("line  interest  clear  notes")
     for bit in bits:
@@ -226,15 +344,22 @@ async def main():
         print(f"{bit.line:4}  {bar:8}  {mean(bit, 'clear'):.2f}   {preview:50}  {', '.join(flags)}")
     for trip in trips:
         end = f"left at line {trip['left_at_line']}" if trip["left_at_line"] else "read to the end"
-        print(f"{trip['reader']}: {end}, {trip['seconds']} s")
+        up, down = turning_points(bits, trip["reader"])
+        print(f"\n{trip['reader']}: {args.goal} {trip['success']:.0%}, {end}, {trip['seconds']} s, against it: {trip['against']}")
+        print(f"  won by  L{up[1].line} ({up[0]:+.0%}) {up[1].text[:70]!r}")
+        print(f"  lost by L{down[1].line} ({down[0]:+.0%}) {down[1].text[:70]!r}")
+        if trip["never_answered"]:
+            print(f"  never answered: {', '.join(goal["questions"][q] for q in trip['never_answered'])}")
+    success = sum(t["success"] for t in trips) / len(trips)
     body = [b for b in bits if b.kind != "heading"]
     average = {key: sum(mean(b, key) for b in body) / len(body) for key in ("interest", "clear")}
-    print(f"average interest {average['interest']:.2f}/4, clear {average['clear']:.2f}, {mind.tokens} Jev tokens")
+    average["success"] = success
+    print(f"\n{args.goal.upper()} {success:.0%}, average interest {average['interest']:.2f}/4, clear {average['clear']:.2f}, {mind.tokens} Jev tokens")
 
     if args.json:
         args.json.write_text(json.dumps({
             "file": args.file.name, "seed": args.seed, "model": args.model, "average": average,
-            "readers": trips, "bits": [asdict(b) for b in bits]}, indent=1, ensure_ascii=False))
+            "abilities": sorted(set(ABILITIES) - set(args.without)), "readers": trips, "bits": [asdict(b) for b in bits]}, indent=1, ensure_ascii=False))
 
     weak = weakest(bits, args.weak)
     if weak and not args.no_voice:

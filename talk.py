@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["httpx>=0.27", "wordfreq>=3.1", "github-copilot-sdk>=1.0"]
+# dependencies = ["httpx>=0.27", "wordfreq>=3.1", "github-copilot-sdk>=1.0", "markdown-it-py>=3"]
 # ///
 """Talk with the simulated readers about a README.
 

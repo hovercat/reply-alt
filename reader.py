@@ -1,10 +1,11 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["httpx>=0.27", "wordfreq>=3.1", "github-copilot-sdk>=1.0"]
+# dependencies = ["httpx>=0.27", "wordfreq>=3.1", "github-copilot-sdk>=1.0", "markdown-it-py>=3"]
 # ///
 """Read a Markdown text bit by bit like a human: does it reach its goal, and where do they get bored, lost or leave?
 
+Look  - a picture of the page, judged by Jev before reading: what is this, who talks, what stands out?
 Eyes  - code: word by word, short common words get skipped, long rare ones take longer (after E-Z Reader).
 Mind  - Jev: judges each bit from only what was read so far, never what comes next.
 Mouth - a cheap Copilot model: says in words what went wrong at the weak spots.
@@ -27,6 +28,8 @@ from dataclasses import asdict, dataclass, field
 
 import httpx
 from wordfreq import zipf_frequency
+
+import look
 
 READERS = {
     "power-user": "Power user and developer on Linux, several terminals open. Hates fluff, wants the point first, likes data.",
@@ -51,6 +54,7 @@ TROUBLE = {
 # Thinking abilities, each can be switched off with --without to see what it is worth.
 # Surprise, fading memories and lingering confusion were tried too: they made the reader notice damage less.
 ABILITIES = {
+    "look": "sees the rendered page before reading (needs Firefox)",
     "glance": "looks at title, headings, bold and code before reading",
     "goals": "arrives with questions and notices which stay open",
     "doubt": "remembers claims it does not believe or that worry it",
@@ -158,6 +162,7 @@ class Head:
     answered: dict = field(default_factory=dict)  # question -> line
     doubts: list = field(default_factory=list)
     first_glance: list = field(default_factory=list)
+    first_look: dict = field(default_factory=dict)  # see look.AT_A_GLANCE
 
     def __post_init__(self):
         self.open_questions = dict(self.goal["questions"])
@@ -169,6 +174,9 @@ class Head:
         state = {"reader": READERS[self.reader], "in_mind": self.in_mind()}
         if "glance" in self.abilities and not deciding:
             state["saw_at_first_glance"] = self.first_glance
+        if self.first_look:
+            missed = [no for name, (_, no) in look.AT_A_GLANCE.items() if self.first_look[name] < 0.6]
+            state["first_look_at_the_page"] = missed or ["the example explained itself at a glance"]
         if "goals" in self.abilities:
             state["questions_still_open"] = list(self.open_questions.values())
         if "doubt" in self.abilities:
@@ -180,10 +188,14 @@ class Mind:
     def __init__(self, client, model):
         self.client, self.model, self.tokens = client, model, 0
 
-    async def ask(self, state, questions):
+    async def ask(self, state, questions, picture=None):
         body = {"model": self.model, "state": state, "questions": questions}
+        headers = {}
+        if picture:
+            body["assets"] = {"PAGE_PICTURE": {"type": "image", "format": "png", "data_base64": picture}}
+            headers["TypeSafe-Danger-Zone-Images"] = "true"
         for attempt in range(5):
-            r = await self.client.post("/v1/systemone", json=body)
+            r = await self.client.post("/v1/systemone", json=body, headers=headers)
             if r.status_code != 429 and r.status_code < 500:
                 break
             await asyncio.sleep(2**attempt)
@@ -191,6 +203,10 @@ class Mind:
         data = r.json()
         self.tokens += data["usage"]["input_tokens"] + data["usage"]["output_tokens"]
         return {name: a.get("noul", a.get("score", a.get("choice"))) for name, a in data["answers"].items()}
+
+    async def look_at(self, reader, picture):
+        return await self.ask({"reader": READERS[reader], "page_as_seen": "PAGE_PICTURE"},
+                              {name: {"type": "noul", "instructions": ask} for name, (ask, _) in look.AT_A_GLANCE.items()}, picture)
 
     async def judge(self, head, bit, seen):
         questions = {
@@ -230,10 +246,12 @@ def glance(bits):
     return seen
 
 
-async def read(name, bits, mind, seed, abilities, goal):
+async def read(name, bits, mind, seed, abilities, goal, picture=None):
     """One reader, start to end. Energy falls with boredom, confusion and effort, and rises with interest."""
     rng = random.Random(f"{seed}/{name}")
     head = Head(name, abilities, goal, first_glance=glance(bits))
+    if picture:
+        head.first_look = await mind.look_at(name, picture)
     energy, seconds, left_at, decision = 0.65, 0.0, None, None
     for bit in bits:
         skimming = energy < SKIM_BELOW
@@ -261,7 +279,7 @@ async def read(name, bits, mind, seed, abilities, goal):
     decision = decision or await mind.decide(head)
     return {"reader": name, "left_at_line": left_at, "seconds": round(seconds), **decision,
             "answered": head.answered, "never_answered": list(head.open_questions) if "goals" in abilities else [],
-            "remembers": head.in_mind(), "doubts": head.doubts}
+            "remembers": head.in_mind(), "doubts": head.doubts, "first_look": head.first_look}
 
 
 def turning_points(bits, name):
@@ -329,10 +347,13 @@ async def main():
 
     text = args.file.read_text()
     bits = split_bits(text)
+    abilities = set(ABILITIES) - set(args.without)
+    has_example = any(b.kind == "code" for b in bits)
+    picture = look.picture(text) if "look" in abilities and args.goal == "install" and has_example else None
     headers = {"Authorization": f"Bearer {os.environ['TYPESAFE_API_KEY']}"}
     async with httpx.AsyncClient(base_url="https://api.typesafe.ai", headers=headers, timeout=60) as client:
         mind = Mind(client, args.model)
-        trips = await asyncio.gather(*(read(name, bits, mind, args.seed, set(ABILITIES) - set(args.without), goal) for name in args.readers or goal["readers"]))
+        trips = await asyncio.gather(*(read(name, bits, mind, args.seed, abilities, goal, picture) for name in args.readers or goal["readers"]))
 
     print("line  interest  clear  notes")
     for bit in bits:
@@ -350,6 +371,11 @@ async def main():
         print(f"  lost by L{down[1].line} ({down[0]:+.0%}) {down[1].text[:70]!r}")
         if trip["never_answered"]:
             print(f"  never answered: {', '.join(goal["questions"][q] for q in trip['never_answered'])}")
+    if picture:
+        print("\nfirst look at the example: " + ", ".join(
+            f"{name} {sum(t['first_look'][name] for t in trips) / len(trips):.0%}" for name in look.AT_A_GLANCE))
+    for number, line in look.wrapping_lines(bits):
+        print(f"L{number} has {len(line)} characters and wraps in a narrow window: {line.strip()!r}")
     success = sum(t["success"] for t in trips) / len(trips)
     body = [b for b in bits if b.kind != "heading"]
     average = {key: sum(mean(b, key) for b in body) / len(body) for key in ("interest", "clear")}
@@ -359,7 +385,7 @@ async def main():
     if args.json:
         args.json.write_text(json.dumps({
             "file": args.file.name, "seed": args.seed, "model": args.model, "average": average,
-            "abilities": sorted(set(ABILITIES) - set(args.without)), "readers": trips, "bits": [asdict(b) for b in bits]}, indent=1, ensure_ascii=False))
+            "abilities": sorted(abilities), "readers": trips, "bits": [asdict(b) for b in bits]}, indent=1, ensure_ascii=False))
 
     weak = weakest(bits, args.weak)
     if weak and not args.no_voice:

@@ -6,11 +6,12 @@
 """Read a Markdown text bit by bit like a human: does it reach its goal, and where do they get bored, lost or leave?
 
 Look  - a picture of the page, judged by Jev before reading: what is this, who talks, what stands out?
-Eyes  - code: word by word, short common words get skipped, long rare ones take longer (after E-Z Reader).
+Eyes  - code: jumps from word to word like 84 real people did (Provo Corpus): 4 of 10 words are only seen in passing.
+Flow  - the reader feels whether the eyes glide through a line or get stuck, and on which words.
 Mind  - Jev: judges each bit from only what was read so far, never what comes next.
 Mouth - a cheap Copilot model: says in words what went wrong at the weak spots.
 
-The timing constants are plausible round numbers, not fitted to eye-tracking data.
+The eyes are fitted to eye-tracking data. What flow, boredom and energy do to the reader is a plausible guess.
 Needs TYPESAFE_API_KEY, and a GitHub login with Copilot (skip that with --no-voice).
 """
 
@@ -59,6 +60,7 @@ ABILITIES = {
     "look": "sees the rendered page before reading (needs Firefox)",
     "glance": "looks at title, headings, bold and code before reading",
     "goals": "arrives with questions and notices which stay open",
+    "flow": "feels whether the eyes glide or get stuck",
     "doubt": "remembers claims it does not believe or that worry it",
 }
 # What the text is for: the questions a reader arrives with, and what counts as success.
@@ -104,6 +106,7 @@ GOALS = {
     },
 }
 SKIM_BELOW, LEAVE_BELOW, LOST_BELOW = 0.35, 0.08, 0.45
+STUCK_MS = 325  # a stop this long is felt; the average one takes about 260
 MEMORY = 8  # bits still in mind word for word; before that only headings stay
 
 
@@ -137,22 +140,46 @@ def split_bits(markdown):
     return bits
 
 
+def eye_costs(word):
+    """How hard a word is for the eyes: (log-odds of jumping over it, milliseconds if they stop on it)."""
+    bare = re.sub(r"['’]s\b|\W", "", word)
+    zipf = zipf_frequency(bare, "en") if bare else 7  # 7 = "the", 0 = never seen
+    return -0.35 - 0.222 * len(bare) + 0.324 * (len(bare) <= 3) + 0.194 * zipf, 272 + 8.5 * len(bare) - 12.6 * zipf
+
+
 def move_eyes(bit, skimming, rng):
     """Jump from word to word. Returns (what the mind gets, milliseconds)."""
-    seen, ms = [], 0
+    seen, ms, jumped_over = [], 0, None  # jumped_over: length of the previous word, if it was
     for word in bit.text.split():
-        bare = re.sub(r"\W", "", word)
-        zipf = zipf_frequency(bare, "en") if bare else 7  # 7 = "the", 0 = never seen
-        skip = 0.9 * math.exp(-0.22 * len(bare)) * zipf / 7
+        odds, stop_ms = eye_costs(word)
+        if jumped_over is not None:  # two in a row are rare, except when the first was long
+            odds += 0.141 * jumped_over - 0.824
+        skip = 1 / (1 + math.exp(-odds))
         if skimming and bit.kind not in ("heading", "code") and "**" not in word:
             skip = 1 - (1 - skip) * 0.45
         if rng.random() < skip:
-            # Reading normally, a skipped short word is still caught from the corner of the eye.
+            # Reading normally, a word jumped over is still seen from the word before it.
             seen.append("…" if skimming else word)
+            jumped_over = len(re.sub(r"\W", "", word))
             continue
         seen.append(word)
-        ms += 170 + 15 * (7 - zipf) + 12 * max(0, len(bare) - 6)
+        ms += stop_ms
+        jumped_over = None
     return re.sub(r"…( …)+", "…", " ".join(seen)), ms
+
+
+def flow(bit):
+    """How the line feels to the eyes: -1 stuck all the time, 1 like wind. And the words they got stuck on."""
+    if bit.kind in ("heading", "code"):
+        return 0, []
+    text = re.sub(r"`[^`]*`|\]\([^)]*\)|https?://\S+", " ", bit.text)  # names and links are looked at, not read
+    words = [w for w in re.split(r"[\s/–—-]+", text) if re.search(r"\w", w) and not re.search(r"\w[A-Z]", w)]  # READMEs, TypeSafe
+    if len(words) < 4:
+        return 0, []
+    costs = [eye_costs(w) for w in words]
+    stuck = [w.strip(".,;:!?*\"'()") for w, (_, ms) in zip(words, costs) if ms > STUCK_MS]
+    jumps = sum(1 / (1 + math.exp(-odds)) for odds, _ in costs) / len(words)
+    return max(-1, min(1, 4 * (jumps - 0.42) - 3 * len(stuck) / len(words))), stuck
 
 
 @dataclass
@@ -213,6 +240,12 @@ class Mind:
                               {name: {"type": "noul", "instructions": ask} for name, (ask, _) in look.AT_A_GLANCE.items()}, picture)
 
     async def judge(self, head, bit, seen):
+        just_read = {"kind": bit.kind, "text": seen}
+        if "flow" in head.abilities:
+            # Only said when heavy: told that a line felt light, Jev found good lines less interesting.
+            glide, stuck = flow(bit)
+            if stuck and glide < 0:
+                just_read["how_it_felt_to_the_eyes"] = "heavy, got stuck on: " + ", ".join(stuck)
         questions = {
             "clear": {"type": "noul", "instructions": "Does this reader understand `just_read`, given only what is in their mind?"},
             "interest": {"type": "score", "criteria": INTEREST,
@@ -227,7 +260,7 @@ class Mind:
         if "doubt" in head.abilities:
             questions["doubt"] = {"type": "noul", "instructions":
                 "Does `just_read` make this reader doubt the claim or worry about safety, privacy or cost?"}
-        return await self.ask({**head.state(), "just_read": {"kind": bit.kind, "text": seen}}, questions)
+        return await self.ask({**head.state(), "just_read": just_read}, questions)
 
     async def decide(self, head):
         """The decision uses only what is left in the head, not the text."""
@@ -265,6 +298,8 @@ async def read(name, bits, mind, seed, abilities, goal, picture=None):
         if looked_back:
             ms *= 2
         energy += 0.25 * (r["interest"] / 4 - 0.45) - 0.08 * (1 - r["clear"]) - 0.004 * ms / 1000
+        if "flow" in abilities:
+            energy += 0.04 * flow(bit)[0]
         energy = min(1.0, max(0.0, energy))
 
         if r.get("answers", "none") != "none":
@@ -303,6 +338,11 @@ def troubles(bit):
     """Problems at least half of the readers agree on."""
     votes = Counter(r["trouble"] for r in bit.reactions.values() if r["trouble"] != "none")
     return [t for t, n in votes.most_common() if n * 2 >= len(bit.reactions)]
+
+
+def eye_trouble(bit):
+    glide, stuck = flow(bit)
+    return ["eyes stuck on " + ", ".join(stuck[:4])] if stuck and glide < 0 else []
 
 
 def weakest(bits, limit):
@@ -349,7 +389,7 @@ def log_reply(file, bits, trip, average):
     """One page per checked reply, for the user to look at: the score, a note per sentence, the draft."""
     written = datetime.fromtimestamp(file.stat().st_mtime)
     cell = lambda text: text.replace("\n", " ")
-    rows = [(b.line, b.text, f"{mean(b, 'interest'):.1f}", f"{mean(b, 'clear'):.0%}", ", ".join(troubles(b))) for b in bits]
+    rows = [(b.line, b.text, f"{mean(b, 'interest'):.1f}", f"{mean(b, 'clear'):.0%}", ", ".join(troubles(b) + eye_trouble(b))) for b in bits]
     up, down = turning_points(bits, trip["reader"])
     page = f"""# {trip['success']:.0%}: does the user know what happened and what to do next?
 
@@ -398,7 +438,7 @@ async def main():
 
     print("line  interest  clear  notes")
     for bit in bits:
-        flags = troubles(bit)
+        flags = troubles(bit) + eye_trouble(bit)
         flags += [f"{n} looked back" for n, r in bit.reactions.items() if r["looked_back"]]
         flags += [f"{t['reader']} LEFT" for t in trips if t["left_at_line"] == bit.line]
         bar = "█" * round(mean(bit, "interest") * 2)
@@ -421,6 +461,9 @@ async def main():
     body = [b for b in bits if b.kind != "heading"]
     average = {key: sum(mean(b, key) for b in body) / len(body) for key in ("interest", "clear")}
     average["success"] = success
+    prose = [flow(b)[0] for b in bits if b.kind not in ("heading", "code")]
+    if prose:
+        print(f"\nflow: the eyes glide through {sum(f > 0.2 for f in prose)} of {len(prose)} lines, {sum(f < 0 for f in prose)} feel heavy")
     print(f"\n{args.goal.upper()} {success:.0%}, average interest {average['interest']:.2f}/4, clear {average['clear']:.2f}, {mind.tokens} Jev tokens")
 
     if args.goal == "reply":

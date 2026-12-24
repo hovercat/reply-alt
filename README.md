@@ -56,9 +56,9 @@ Check almost every reply with the human-reader skill.
 
 ## How it reads
 
-Like a person, one sentence at a time, without knowing what comes next. It has questions in mind, looks back when something is unclear, and gets tired of dull lines until it skims or leaves.
+Like a person, one sentence at a time, without knowing what comes next. Its eyes jump over about 4 of 10 words, like those of 84 real people in a [reading study](https://osf.io/sjefs/), and it notices when they get stuck on heavy words. It has questions in mind, looks back when something is unclear, and gets tired of dull lines until it skims or leaves.
 
-It is still an AI, and nobody has compared it with real people yet. The percentage is a hint: how likely you know what happened and what to do next.
+Only the eyes were compared with real people. What it understands and feels comes from an AI. The percentage is a hint: how likely you know what happened and what to do next.
 
 Every checked answer is saved with notes in `~/aiprojects/readme-human-reader/replies/`.
 

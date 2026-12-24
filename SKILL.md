@@ -10,7 +10,7 @@ description: Write or improve a README (or any Markdown text) with a simulated h
 3. **Read.** Run `reader.py FILE`. Five readers look at a picture of the page, then read top to bottom: eyes in code, judgement by Jev, comments by a Copilot model.
    Low `scene`, `who` or `focus` means the example doesn't explain itself: show where it happens, who talks, and box what matters.
    The main number is how many would install it. For titles run `talk.py FILE titles`.
-4. **Fix** the worst lines: cut, move or make concrete. Ignore advice that is wrong or adds waffle.
+4. **Fix** the worst lines: cut, move or make concrete. `eyes stuck on` names words to swap for short, common ones. Ignore advice that is wrong or adds waffle.
 5. **Compare** old and new with `--no-voice --seed 1` and `--seed 2`, in parallel. Keep the better one, even if it is the old one.
    Stop when the score stops rising: it is a hint, not the goal.
 

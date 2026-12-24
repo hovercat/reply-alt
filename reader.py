@@ -30,9 +30,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 import httpx
-from wordfreq import zipf_frequency
 
 import look
+from eyes import Bit, eye_trouble, flow, move_eyes, split_bits
 
 READERS = {
     "power-user": "Power user and developer on Linux, several terminals open. Hates fluff, wants the point first, likes data.",
@@ -106,81 +106,7 @@ GOALS = {
     },
 }
 SKIM_BELOW, LEAVE_BELOW, LOST_BELOW = 0.35, 0.08, 0.45
-STUCK_MS = 325  # a stop this long is felt; the average one takes about 260
 MEMORY = 8  # bits still in mind word for word; before that only headings stay
-
-
-@dataclass
-class Bit:
-    line: int
-    kind: str  # heading | text | list item | table row | code
-    text: str
-    reactions: dict = field(default_factory=dict)
-
-
-def split_bits(markdown):
-    """Headings, code blocks and single sentences, in reading order."""
-    bits, code, code_line = [], None, 0
-    for number, line in enumerate(markdown.splitlines(), 1):
-        if line.lstrip().startswith("```"):
-            if code is None:
-                code, code_line = [], number
-            else:
-                bits.append(Bit(code_line, "code", "\n".join(code)))
-                code = None
-        elif code is not None:
-            code.append(line)
-        elif line.startswith("#"):
-            bits.append(Bit(number, "heading", line.lstrip("# ")))
-        elif line.strip() and not re.fullmatch(r"[\s|:-]+", line):
-            start = line.lstrip()
-            kind = "table row" if start[0] == "|" else "list item" if re.match(r"([-*]|\d+\.)\s", start) else "text"
-            sentences = [start.rstrip()] if kind == "table row" else re.split(r"(?<=[.!?])\s+(?=[A-Z`*\"(])", line.strip())
-            bits += [Bit(number, kind, sentence) for sentence in sentences]
-    return bits
-
-
-def eye_costs(word):
-    """How hard a word is for the eyes: (log-odds of jumping over it, milliseconds if they stop on it)."""
-    bare = re.sub(r"['’]s\b|\W", "", word)
-    zipf = zipf_frequency(bare, "en") if bare else 7  # 7 = "the", 0 = never seen
-    familiar = len(bare) <= 3 and zipf >= 6  # is, a, but, and: flown over. Not "cpr", short as it is.
-    return -0.132 - 0.235 * len(bare) + 0.346 * familiar + 0.167 * zipf, 272 + 8.5 * len(bare) - 12.6 * zipf
-
-
-def move_eyes(bit, skimming, rng):
-    """Jump from word to word. Returns (what the mind gets, milliseconds)."""
-    seen, ms, jumped_over = [], 0, None  # jumped_over: length of the previous word, if it was
-    for word in bit.text.split():
-        odds, stop_ms = eye_costs(word)
-        if jumped_over is not None:  # two in a row are rare, except when the first was long
-            odds += 0.14 * jumped_over - 0.821
-        skip = 1 / (1 + math.exp(-odds))
-        if skimming and bit.kind not in ("heading", "code") and "**" not in word:
-            skip = 1 - (1 - skip) * 0.45
-        if rng.random() < skip:
-            # Reading normally, a word jumped over is still seen from the word before it.
-            seen.append("…" if skimming else word)
-            jumped_over = len(re.sub(r"\W", "", word))
-            continue
-        seen.append(word)
-        ms += stop_ms
-        jumped_over = None
-    return re.sub(r"…( …)+", "…", " ".join(seen)), ms
-
-
-def flow(bit):
-    """How the line feels to the eyes: -1 stuck all the time, 1 like wind. And the words they got stuck on."""
-    if bit.kind in ("heading", "code"):
-        return 0, []
-    text = re.sub(r"`[^`]*`|\]\([^)]*\)|https?://\S+", " ", bit.text)  # names and links are looked at, not read
-    words = [w for w in re.split(r"[\s/–—-]+", text) if re.search(r"\w", w) and not re.search(r"[a-z][A-Z]|[A-Z]{2}[a-z]", w)]  # TypeSafe, READMEs
-    if len(words) < 4:
-        return 0, []
-    costs = [eye_costs(w) for w in words]
-    stuck = [w.strip(".,;:!?*\"'()") for w, (_, ms) in zip(words, costs) if ms > STUCK_MS]
-    jumps = sum(1 / (1 + math.exp(-odds)) for odds, _ in costs) / len(words)
-    return max(-1, min(1, 4 * (jumps - 0.42) - 3 * len(stuck) / len(words))), stuck
 
 
 @dataclass
@@ -339,11 +265,6 @@ def troubles(bit):
     """Problems at least half of the readers agree on."""
     votes = Counter(r["trouble"] for r in bit.reactions.values() if r["trouble"] != "none")
     return [t for t, n in votes.most_common() if n * 2 >= len(bit.reactions)]
-
-
-def eye_trouble(bit):
-    glide, stuck = flow(bit)
-    return ["eyes stuck on " + ", ".join(stuck[:4])] if stuck and glide < 0 else []
 
 
 def weakest(bits, limit):

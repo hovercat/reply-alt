@@ -33,6 +33,7 @@ import httpx
 
 import chat
 import look
+import scores
 from eyes import Bit, eye_trouble, flow, move_eyes, split_bits
 
 READERS = {
@@ -124,6 +125,7 @@ class Head:
     first_glance: list = field(default_factory=list)
     first_look: dict = field(default_factory=dict)  # see look.AT_A_GLANCE
     chat: dict | None = None  # see chat.before_reply
+    success: float | None = None  # after the last line
 
     def __post_init__(self):
         self.open_questions = dict(self.goal["questions"])
@@ -198,7 +200,8 @@ class Mind:
         if "doubt" in head.abilities:
             questions["doubt"] = {"type": "noul", "instructions":
                 "Does `just_read` make this reader doubt the claim or worry about safety, privacy or cost?"}
-        return await self.ask({**head.state(), "just_read": just_read}, questions)
+        same_if = {"reader": READERS[head.reader], "just_read": just_read, "line_before": head.memories[-1:], "chat": head.chat}
+        return await self.ask({**head.state(), "just_read": just_read}, questions, same_if=same_if, keep={"success_before": head.success})
 
     async def decide(self, head):
         """The decision uses only what is left in the head, not the text."""
@@ -223,15 +226,16 @@ def glance(bits):
 
 async def read(name, bits, mind, seed, abilities, goal, picture=None, before=None):
     """One reader, start to end. Energy falls with boredom, confusion and effort, and rises with interest."""
-    rng = random.Random(f"{seed}/{name}")
     head = Head(name, abilities, goal, first_glance=glance(bits), chat=before)
     if picture:
         head.first_look = await mind.look_at(name, picture)
     energy, seconds, left_at, decision = 0.65, 0.0, None, None
     for bit in bits:
         skimming = energy < SKIM_BELOW
-        seen, ms = move_eyes(bit, skimming, rng)
+        # The eyes land on the same words of a line, wherever it stands: else its old scores would never fit.
+        seen, ms = move_eyes(bit, skimming, random.Random(f"{seed}/{name}/{bit.text}"))
         r = await mind.judge(head, bit, seen)
+        head.success = r["success"]
         looked_back = r["clear"] < LOST_BELOW and not skimming and bit.kind != "heading"
         if looked_back:
             ms *= 2
@@ -262,8 +266,10 @@ async def read(name, bits, mind, seed, abilities, goal, picture=None, before=Non
 def turning_points(bits, name):
     """Lines that moved this reader most towards and away from the goal."""
     steps = []
-    for before, after in zip(bits, bits[1:]):
-        steps.append((after.reactions[name]["success"] - before.reactions[name]["success"], after))
+    for bit in bits[1:]:
+        r = bit.reactions[name]
+        # Compared within one reading: a kept score and a new one beside it come from different texts.
+        steps.append((r["success"] - r["success_before"], bit))
     steps = steps or [(0, bits[0])]  # a single sentence has no before and after
     return max(steps, key=lambda s: s[0]), min(steps, key=lambda s: s[0])
 
@@ -354,6 +360,7 @@ async def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--model", default="jev-latest", help="Jev model (mind)")
     ap.add_argument("--voice", default="gpt-6-luna", help="Copilot model (mouth)")
+    ap.add_argument("--fresh", action="store_true", help="ask everything again instead of keeping old scores")
     ap.add_argument("--no-voice", action="store_true", help="scores only, no Copilot")
     ap.add_argument("--without", nargs="*", choices=ABILITIES, default=[], help="switch thinking abilities off")
     ap.add_argument("--chat", type=pathlib.Path, help="JSON with assistant_had_said and reader_wrote, instead of the running session")
@@ -372,6 +379,8 @@ async def main():
     headers = {"Authorization": f"Bearer {os.environ['TYPESAFE_API_KEY']}"}
     async with httpx.AsyncClient(base_url="https://api.typesafe.ai", headers=headers, timeout=60) as client:
         mind = Mind(client, args.model)
+        kept = scores.Scores(mind.ask, args.model, fresh=args.fresh)
+        mind.ask = kept.ask
         trips = await asyncio.gather(*(read(name, bits, mind, args.seed, abilities, goal, picture, before) for name in args.readers or goal["readers"]))
         answers = await mind.answered(trips[0]["reader"], text, before) if before else None
 
@@ -404,6 +413,7 @@ async def main():
     if prose:
         print(f"\nflow: the eyes glide through {sum(f > 0.2 for f in prose)} of {len(prose)} lines, {sum(f < 0 for f in prose)} feel heavy")
     print(f"\n{args.goal.upper()} {success:.0%}, average interest {average['interest']:.2f}/4, clear {average['clear']:.2f}, {mind.tokens} Jev tokens")
+    print(f"asked {kept.asked} times, kept {kept.reused} old answers")
 
     if args.goal == "reply":
         if before:

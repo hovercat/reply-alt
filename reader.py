@@ -1,18 +1,18 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["httpx>=0.27", "wordfreq>=3.1", "github-copilot-sdk>=1.0", "markdown-it-py>=3"]
+# dependencies = ["httpx>=0.27", "wordfreq>=3.1", "github-copilot-sdk>=1.0.35", "markdown-it-py>=3"]
 # ///
 """Read a Markdown text bit by bit like a human: does it reach its goal, and where do they get bored, lost or leave?
 
 Look  - a picture of the page, judged by Jev before reading: what is this, who talks, what stands out?
 Eyes  - code: jumps from word to word like 84 real people did (Provo Corpus): 4 of 10 words are only seen in passing.
 Flow  - the reader feels whether the eyes glide through a line or get stuck, and on which words.
-Mind  - Jev: judges each bit from only what was read so far, never what comes next.
+Mind  - Jev, or a Copilot decision model with --model: judges each bit from only what was read so far, never what comes next.
 Mouth - a cheap Copilot model: says in words what went wrong at the weak spots.
 
 The eyes are fitted to eye-tracking data. What flow, boredom and energy do to the reader is a plausible guess.
-Needs TYPESAFE_API_KEY, and a GitHub login with Copilot (skip that with --no-voice).
+Needs TYPESAFE_API_KEY (not with a Copilot --model), and a GitHub login with Copilot (skip that with --no-voice).
 """
 
 import argparse
@@ -32,6 +32,7 @@ from datetime import datetime
 import httpx
 
 import chat
+import copilot_mind
 import look
 from eyes import Bit, eye_trouble, flow, move_eyes, split_bits
 
@@ -147,9 +148,17 @@ class Head:
         return state
 
 
-class Mind:
-    def __init__(self, client, model):
-        self.client, self.model, self.tokens = client, model, 0
+class Jev:
+    def __init__(self, model):
+        self.model, self.tokens = model, 0
+
+    async def __aenter__(self):
+        headers = {"Authorization": f"Bearer {os.environ['TYPESAFE_API_KEY']}"}
+        self.client = httpx.AsyncClient(base_url="https://api.typesafe.ai", headers=headers, timeout=60)
+        return self
+
+    async def __aexit__(self, *_):
+        await self.client.aclose()
 
     async def ask(self, state, questions, picture=None):
         body = {"model": self.model, "state": state, "questions": questions}
@@ -166,6 +175,26 @@ class Mind:
         data = r.json()
         self.tokens += data["usage"]["input_tokens"] + data["usage"]["output_tokens"]
         return {name: a.get("noul", a.get("score", a.get("choice"))) for name, a in data["answers"].items()}
+
+
+class Mind:
+    """The questions a reader answers. Who answers them (Jev or a Copilot decision model) is exchangeable."""
+
+    def __init__(self, model):
+        self.model = model
+        self.backend = Jev(model) if model.startswith("jev") else copilot_mind.CopilotMind(model)
+        self.ask = self.backend.ask
+
+    async def __aenter__(self):
+        await self.backend.__aenter__()
+        return self
+
+    async def __aexit__(self, *problem):
+        await self.backend.__aexit__(*problem)
+
+    @property
+    def tokens(self):
+        return self.backend.tokens
 
     async def look_at(self, reader, picture):
         return await self.ask({"reader": READERS[reader], "page_as_seen": "PAGE_PICTURE"},
@@ -352,7 +381,7 @@ async def main():
     ap.add_argument("--goal", choices=GOALS, default="install", help="install: a README. reply: a chat reply")
     ap.add_argument("--weak", type=int, default=8, help="how many weak spots to report")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--model", default="jev-latest", help="Jev model (mind)")
+    ap.add_argument("--model", default="jev-latest", help="mind: a Jev model, or gpt-6-luna-decisions / microsoft-decision-1-1 from Copilot")
     ap.add_argument("--voice", default="gpt-6-luna", help="Copilot model (mouth)")
     ap.add_argument("--no-voice", action="store_true", help="scores only, no Copilot")
     ap.add_argument("--without", nargs="*", choices=ABILITIES, default=[], help="switch thinking abilities off")
@@ -365,13 +394,11 @@ async def main():
     bits = split_bits(text)
     abilities = set(ABILITIES) - set(args.without)
     has_example = any(b.kind == "code" for b in bits)
-    picture = look.picture(text) if "look" in abilities and args.goal == "install" and has_example else None
+    picture = look.picture(text) if "look" in abilities and args.goal == "install" and has_example and args.model.startswith("jev") else None
     before = None
     if args.goal == "reply" and "chat" in abilities:
         before = chat.short(json.loads(args.chat.read_text())) if args.chat else chat.before_reply()
-    headers = {"Authorization": f"Bearer {os.environ['TYPESAFE_API_KEY']}"}
-    async with httpx.AsyncClient(base_url="https://api.typesafe.ai", headers=headers, timeout=60) as client:
-        mind = Mind(client, args.model)
+    async with Mind(args.model) as mind:
         trips = await asyncio.gather(*(read(name, bits, mind, args.seed, abilities, goal, picture, before) for name in args.readers or goal["readers"]))
         answers = await mind.answered(trips[0]["reader"], text, before) if before else None
 
@@ -403,7 +430,7 @@ async def main():
     prose = [flow(b)[0] for b in bits if b.kind not in ("heading", "code")]
     if prose:
         print(f"\nflow: the eyes glide through {sum(f > 0.2 for f in prose)} of {len(prose)} lines, {sum(f < 0 for f in prose)} feel heavy")
-    print(f"\n{args.goal.upper()} {success:.0%}, average interest {average['interest']:.2f}/4, clear {average['clear']:.2f}, {mind.tokens} Jev tokens")
+    print(f"\n{args.goal.upper()} {success:.0%}, average interest {average['interest']:.2f}/4, clear {average['clear']:.2f}, {mind.tokens} tokens from {args.model}")
 
     if args.goal == "reply":
         if before:

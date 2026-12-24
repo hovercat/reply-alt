@@ -1,24 +1,23 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["httpx>=0.27"]
+# dependencies = ["httpx>=0.27", "wordfreq>=3.1", "github-copilot-sdk>=1.0.35", "markdown-it-py>=3"]
 # ///
-"""Go through a Claude Code chat like someone who lived it, forget most of it, print what sticks.
+"""Go through all Claude Code chats of a project like someone who lived them, forget most of it, print what sticks.
 
 Use the result as raw material for a README: write from what is worth remembering, not from a feature list.
-A moment sticks if it was striking (judged by Jev), recent, or said by the person themselves (own words
+A moment sticks if it was striking (judged by the model chosen with Alt+M), recent, or said by the person themselves (own words
 are remembered better). The forgetting curve is a power law with a made-up exponent, not fitted to data.
-Only the visible chat text is sent to Jev: no tool output, email addresses removed. Needs TYPESAFE_API_KEY.
+Only the visible chat text is sent to that model: no tool output, no pasted text, email addresses removed.
 """
 
 import argparse
 import asyncio
 import json
-import os
 import pathlib
 import re
 
-import httpx
+import reader
 
 STRIKING = [
     "Forgotten at once: routine, status, housekeeping",
@@ -30,23 +29,37 @@ STRIKING = [
 FORGETTING, OWN_WORDS, BATCH = 0.15, 1.3, 15
 
 
-def moments(transcript):
-    """Visible paragraphs of the chat as (speaker, text), oldest first."""
-    for line in transcript.read_text().splitlines():
-        row = json.loads(line)
-        if row.get("type") not in ("user", "assistant") or row.get("isMeta") or row.get("isSidechain"):
-            continue
+def sessions(folder):
+    """All chats that were held in this folder."""
+    name = re.sub(r"[^A-Za-z0-9]", "-", str(folder.resolve()))
+    return list((pathlib.Path.home() / ".claude/projects" / name).glob("*.jsonl"))
+
+
+def moments(transcripts):
+    """Visible paragraphs of the chats as (speaker, text), oldest first. A fork repeats its parent: that counts once."""
+    rows, seen = {}, set()
+    for transcript in transcripts:
+        for line in transcript.read_text().splitlines():
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:  # a chat in use: the last line may be half written
+                continue
+            if row.get("attachment", {}).get("type") == "queued_command" and (row["attachment"].get("origin") or {}).get("kind") == "human":
+                row = {**row, "type": "user", "message": {"content": row["attachment"]["prompt"]}}  # sent while Claude was working
+            if row.get("type") in ("user", "assistant") and not (row.get("isMeta") or row.get("isSidechain") or row.get("isCompactSummary")):
+                rows.setdefault(row.get("uuid"), row)
+    for row in sorted(rows.values(), key=lambda row: row["timestamp"]):
         content = row["message"]["content"]
-        texts = [content] if isinstance(content, str) else [b["text"] for b in content if b.get("type") == "text"]
-        for text in texts:
+        for text in [content] if isinstance(content, str) else [b["text"] for b in content if b.get("type") == "text"]:
             text = re.sub(r"<([\w-]+)[^>]*>.*?</\1>", "", text, flags=re.S)  # reminders, command records
             text = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "[email]", text)
             for paragraph in re.split(r"\n\s*\n", text):
-                if len(paragraph.strip()) > 3:
+                if len(paragraph.strip()) > 3 and (row["type"], paragraph) not in seen:
+                    seen.add((row["type"], paragraph))
                     yield row["type"], paragraph.strip()[:600]
 
 
-async def judge(client, about, batch, gate):
+async def judge(mind, about, batch, gate):
     questions = {}
     for i in range(len(batch)):
         questions[f"striking{i}"] = {"type": "score", "criteria": STRIKING,
@@ -54,25 +67,27 @@ async def judge(client, about, batch, gate):
         questions[f"about{i}"] = {"type": "noul", "instructions": f"Is moment {i} about this: {about}?"}
     state = {"moments": {str(i): {"speaker": who, "text": text} for i, (who, text) in enumerate(batch)}}
     async with gate:
-        r = await client.post("/v1/systemone", json={"model": "jev-latest", "state": state, "questions": questions})
-    r.raise_for_status()
-    a = r.json()["answers"]
-    return [(a[f"striking{i}"]["score"], a[f"about{i}"]["noul"]) for i in range(len(batch))]
+        a = await mind.ask(state, questions)
+    return [(a[f"striking{i}"], a[f"about{i}"]) for i in range(len(batch))]
 
 
 async def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("transcript", type=pathlib.Path, help="~/.claude/projects/<project>/<session>.jsonl")
+    ap.add_argument("transcripts", type=pathlib.Path, nargs="*", help="session files. Default: all chats held in --folder")
+    ap.add_argument("--folder", type=pathlib.Path, default=pathlib.Path.cwd(), help="the project, default: here")
     ap.add_argument("--about", required=True, help="what the README is about, in one sentence")
     ap.add_argument("--keep", type=int, default=15)
+    ap.add_argument("--model", choices=reader.MINDS, default=reader.chosen_mind())
     args = ap.parse_args()
 
-    chat = list(moments(args.transcript))
+    transcripts = args.transcripts or sessions(args.folder)
+    chat = list(moments(transcripts))
+    if not chat:
+        ap.error(f"no chats found for {args.folder.resolve()}")
     batches = [chat[i:i + BATCH] for i in range(0, len(chat), BATCH)]
-    headers = {"Authorization": f"Bearer {os.environ['TYPESAFE_API_KEY']}"}
     gate = asyncio.Semaphore(6)
-    async with httpx.AsyncClient(base_url="https://api.typesafe.ai", headers=headers, timeout=60) as client:
-        judged = await asyncio.gather(*(judge(client, args.about, b, gate) for b in batches))
+    async with reader.Mind(args.model) as mind:
+        judged = await asyncio.gather(*(judge(mind, args.about, b, gate) for b in batches))
 
     memories = []
     for age, ((who, text), (striking, about)) in enumerate(reversed(list(zip(chat, sum(judged, []))))):
@@ -80,7 +95,7 @@ async def main():
             strength = striking * (1 + age) ** -FORGETTING * (OWN_WORDS if who == "user" else 1)
             memories.append((strength, -age, who, text))
     kept = sorted(sorted(memories, reverse=True)[:args.keep], key=lambda m: m[1])
-    print(f"{len(chat)} moments, {len(memories)} on topic, {len(kept)} remembered (oldest first)\n")
+    print(f"{len(transcripts)} chats, {len(chat)} moments, {len(memories)} on topic, {len(kept)} remembered (oldest first)\n")
     for strength, _, who, text in kept:
         print(f"[{strength:.1f}] {'me' if who == 'user' else 'claude'}: {text}\n")
 

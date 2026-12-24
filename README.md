@@ -54,6 +54,10 @@ To have Claude's own answers checked every time, put this line into `~/.claude/C
 Check almost every reply with the human-reader skill.
 ```
 
+## Write a README from your chats
+
+Ask Claude: "Write a README with the human reader." It goes through all your chats in that folder first, to find out what matters. Only what helps the reader ends up in the README.
+
 ## Switch the model
 
 Press **Alt+M** to switch to the next model. The current one is shown below the prompt.

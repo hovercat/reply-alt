@@ -1,1 +1,20 @@
-{ "name": "reply-alt", "owner": { "name": "hovercat" }, "plugins": [{ "name": "reply-alt", "source": "./" }] }
+{
+  "name": "reply-alt",
+  "owner": {
+    "name": "hovercat"
+  },
+  "plugins": [
+    {
+      "name": "reply-alt",
+      "source": "./"
+    },
+    {
+      "name": "eyes-alt",
+      "source": {
+        "source": "github",
+        "repo": "hovercat/eyes-alt"
+      },
+      "description": "Shows where a reader's eyes glide through a text and on which words they get stuck"
+    }
+  ]
+}

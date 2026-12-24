@@ -54,6 +54,10 @@ To have Claude's own answers checked every time, put this line into `~/.claude/C
 Check almost every reply with the human-reader skill.
 ```
 
+## Only the eyes
+
+[eyes-alt](https://github.com/hovercat/eyes-alt) is installed with it. It shows which words the eyes jump over and where they get stuck. It needs no key, and your text stays on your computer. Ask Claude: "Check the flow of this text."
+
 ## How it reads
 
 Like a person, one sentence at a time, without knowing what comes next. Its eyes jump over about 4 of 10 words, like those of 84 real people in a [reading study](https://osf.io/sjefs/), and it notices when they get stuck on heavy words. It has questions in mind, looks back when something is unclear, and gets tired of dull lines until it skims or leaves.

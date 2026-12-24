@@ -68,6 +68,8 @@ ABILITIES = {
     "chat": "knows what was said before a reply (only in a Claude Code session, or with --chat)",
 }
 # What the text is for: the questions a reader arrives with, and what counts as success.
+MINDS = list(json.loads(pathlib.Path(__file__).with_name("minds.json").read_text()))
+CHOSEN = pathlib.Path.home() / ".config/human-reader/model"  # written by Alt+M, see hooks/register.ts
 REPLIES = pathlib.Path.home() / "aiprojects/readme-human-reader/replies"
 
 GOALS = {
@@ -148,6 +150,11 @@ class Head:
         if "doubt" in self.abilities:
             state["doubts_or_worries_about"] = self.doubts[-3:]
         return state
+
+
+def chosen_mind():
+    chosen = CHOSEN.read_text().strip() if CHOSEN.exists() else ""
+    return chosen if chosen in MINDS else MINDS[0]
 
 
 class Jev:
@@ -414,7 +421,7 @@ async def main():
     ap.add_argument("--goal", choices=GOALS, default="install", help="install: a README. reply: a chat reply")
     ap.add_argument("--weak", type=int, default=8, help="how many weak spots to report")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--model", default="jev-latest", help="mind: a Jev model, or gpt-6-luna-decisions / microsoft-decision-1-1 from Copilot")
+    ap.add_argument("--model", default=chosen_mind(), help=f"mind, one of {', '.join(MINDS)}. Default: what Alt+M chose")
     ap.add_argument("--voice", default="gpt-6-luna", help="Copilot model (mouth)")
     ap.add_argument("--fresh", action="store_true", help="ask everything again instead of keeping old scores")
     ap.add_argument("--no-voice", action="store_true", help="scores only, no Copilot")

@@ -7,7 +7,7 @@ description: Write or improve a README (or any Markdown text) with a simulated h
    `memory.py ~/.claude/projects/<project>/<session>.jsonl --about "<one sentence>"`.
    Build the text around what sticks, most of all the user's own words. Memories decide *what* matters; don't retell the history.
 2. **Draft.** Open with a concrete moment and what the reader gets. Only claims you checked.
-3. **Read.** Run `reader.py FILE`. Five readers look at a picture of the page, then read top to bottom: eyes in code, judgement by Jev, comments by a Copilot model.
+3. **Read.** Run `reader.py FILE`. Five readers look at a picture of the page, then read top to bottom: eyes in code, judgement by the chosen decision model, comments by a Copilot model.
    Low `scene`, `who` or `focus` means the example doesn't explain itself: show where it happens, who talks, and box what matters.
    The main number is how many would install it. For titles run `talk.py FILE titles`.
 4. **Fix** the worst lines: cut, move or make concrete. `eyes stuck on` names words to swap for short, common ones. Ignore advice that is wrong or adds waffle.
@@ -22,6 +22,6 @@ In Claude Code it finds the user's last message by itself and prints `answers wh
 
 **Scores are kept** in `~/aiprojects/readme-human-reader/scores.jsonl`. After a change, only the changed line, the next one and the final verdict are asked again; the other lines keep their old scores. `--fresh` asks everything again.
 
-**No Jev key?** `--model microsoft-decision-1-1` uses the GitHub login instead. Slower (3 s instead of 1 s for a reply), and its scores can't be compared with Jev's.
+**Which model reads?** The one the user chose with Alt+M (shown below the prompt, `minds.json` lists them). Leave out `--model`, so the choice counts. Never compare scores of different models.
 
-Texts go to TypeSafe (Jev) and GitHub Copilot: ask before sending anything confidential.
+Texts go to GitHub Copilot, or to TypeSafe when Jev is chosen: ask before sending anything confidential.

@@ -38,11 +38,11 @@ Type this into the Claude Code chat:
 Answer `y`, then press Enter. So far it's only tested on Linux. It needs two things:
 
 - [uv](https://docs.astral.sh/uv/), a small tool that runs Python scripts
-- an API key from [TypeSafe](https://typesafe.ai), the AI service that does the reading. Put `export TYPESAFE_API_KEY=your-key` into your `~/.zshrc` or `~/.bashrc`.
+- a GitHub login with Copilot, for example through the [gh](https://cli.github.com) tool. No API key needed.
 
 To check READMEs you also need Firefox and a GitHub login with Copilot.
 
-**Your text is sent to TypeSafe**, and READMEs also to GitHub Copilot. When Claude's answers are checked, your last message and Claude's answer before it are sent to TypeSafe too, without pasted text. Leave out passwords and private data.
+**Your text is sent to GitHub Copilot**, or to TypeSafe if you choose Jev. When Claude's answers are checked, your last message and Claude's answer before it are sent too, without pasted text. Leave out passwords and private data.
 
 ## Use it
 
@@ -53,6 +53,14 @@ To have Claude's own answers checked every time, put this line into `~/.claude/C
 ```
 Check almost every reply with the human-reader skill.
 ```
+
+## Switch the model
+
+Press **Alt+M** to switch to the next model. The current one is shown below the prompt.
+
+1. Microsoft (Copilot), the default
+2. GPT-6 Luna (Copilot), a bit slower
+3. Jev (TypeSafe), the fastest. It needs an API key from [TypeSafe](https://typesafe.ai): put `export TYPESAFE_API_KEY=your-key` into your `~/.zshrc` or `~/.bashrc`.
 
 ## Only the eyes
 

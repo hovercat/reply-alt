@@ -1,7 +1,7 @@
 {
   "name": "reply-alt",
   "version": "0.1.0",
-  "description": "A simulated human reader checks Claude's replies and READMEs before you read them",
+  "description": "A simulated human reader checks AI replies and READMEs before you read them",
   "skills": [
     "./"
   ],

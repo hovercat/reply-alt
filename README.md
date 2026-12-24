@@ -1,13 +1,13 @@
-# reply-alt: a test reader for Claude's replies
+# reply-alt: a test reader for what Claude and Copilot answer
 
-Claude's answers can be long and hard to follow. With reply-alt, a simulated reader goes through the draft before you do. Claude fixes what was unclear, and you get the better answer:
+AI answers can be long and hard to follow. With reply-alt, a simulated reader goes through the draft before you do. The AI fixes what was unclear, and you get the better answer:
 
 ```text
 user@laptop:~/shop$ claude
 
 > did you fix the login?
 
-  Claude's draft:
+  First draft:
   "I adjusted the handler and the tests."
   Reader: 26% clear
 
@@ -61,13 +61,13 @@ So far it's only tested on Linux. It needs two things:
 
 To check READMEs you also need Firefox.
 
-**Your text is sent to GitHub Copilot**, or to TypeSafe if you choose Jev. When Claude's answers are checked, your last message and Claude's answer before it are sent too, without pasted text. Leave out passwords and private data.
+**Your text is sent to GitHub Copilot**, or to TypeSafe if you choose Jev. When answers are checked, your last message and the answer before it are sent too, without pasted text. Leave out passwords and private data.
 
 ## Use it
 
-Ask Claude: "Read my README with the human reader."
+Ask Claude or Copilot: "Read my README with the human reader."
 
-To have Claude's own answers checked every time, put this line into `~/.claude/CLAUDE.md`, or `~/.copilot/copilot-instructions.md` for Copilot:
+To have every answer checked, put the line below into `~/.claude/CLAUDE.md` for Claude, or `~/.copilot/copilot-instructions.md` for Copilot:
 
 ```
 Check almost every reply with the human-reader skill.
@@ -75,7 +75,7 @@ Check almost every reply with the human-reader skill.
 
 ## Write a README from your chats
 
-Ask Claude: "Write a README with the human reader." It goes through all your chats in that folder first, to find out what matters. Only what helps the reader ends up in the README.
+Ask: "Write a README with the human reader." It goes through all your Claude and Copilot chats in that folder first, to find out what matters. Only what helps the reader ends up in the README.
 
 ## Switch the model
 
@@ -87,7 +87,7 @@ Press **Alt+M** to switch to the next model. The current one is shown below the 
 
 ## Only the eyes
 
-[eyes-alt](https://github.com/hovercat/eyes-alt) is installed with it. It shows which words the eyes jump over and where they get stuck. It needs no key, and your text stays on your computer. Ask Claude: "Check the flow of this text."
+[eyes-alt](https://github.com/hovercat/eyes-alt) is installed with it. It shows which words the eyes jump over and where they get stuck. It needs no key, and your text stays on your computer. Ask: "Check the flow of this text."
 
 ## How it reads
 
@@ -95,7 +95,7 @@ Like a person, one sentence at a time, without knowing what comes next. Its eyes
 
 Only the eyes were compared with real people. What it understands and feels comes from an AI. The percentage is a hint: how likely you know what happened and what to do next.
 
-For Claude's answers, it also knows your last message and says whether the answer fits it. In a test with 24 real answers, it always told the right message from a wrong one.
+For answers in a chat, it also knows your last message and says whether the answer fits it. In a test with 24 real answers from Claude, it always told the right message from a wrong one.
 
 Every checked answer is saved with notes in `~/aiprojects/readme-human-reader/replies/`.
 

@@ -23,6 +23,7 @@ import pathlib
 import random
 import re
 import tempfile
+import textwrap
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
@@ -333,12 +334,21 @@ async def speak(text, weak, trips, model):
         await client.stop()
 
 
+def table(rows):
+    """Fixed-width text, so it lines up in any editor. rows: line, text, interest, clear, trouble."""
+    out = [f"{'Line':>4}  {'Text':56}  {'Interest':>8}  {'Clear':>5}  Trouble", "-" * 90]
+    for line, text, interest, clear, trouble in rows:
+        first, *rest = textwrap.wrap(text, 56) or [""]
+        out.append(f"{line:>4}  {first:56}  {interest:>8}  {clear:>5}  {trouble}".rstrip())
+        out += [f"{'':4}  {more}" for more in rest]
+    return "```text\n" + "\n".join(out) + "\n```"
+
+
 def log_reply(file, bits, trip, average):
     """One page per checked reply, for the user to look at: the score, a note per sentence, the draft."""
     written = datetime.fromtimestamp(file.stat().st_mtime)
-    cell = lambda text: text.replace("\n", " ").replace("|", "\\|")
-    rows = [f"| {b.line} | {cell(b.text)[:90]} | {mean(b, 'interest'):.1f} | {mean(b, 'clear'):.0%} | {', '.join(troubles(b))} |"
-            for b in bits]
+    cell = lambda text: text.replace("\n", " ")
+    rows = [(b.line, b.text, f"{mean(b, 'interest'):.1f}", f"{mean(b, 'clear'):.0%}", ", ".join(troubles(b))) for b in bits]
     up, down = turning_points(bits, trip["reader"])
     page = f"""# {trip['success']:.0%}: does the user know what happened and what to do next?
 
@@ -347,11 +357,9 @@ Draft from {written:%Y-%m-%d %H:%M}. Against it: {trip['against']}.
 - Helped most ({up[0]:+.0%}): {cell(up[1].text)[:120]}
 - Hurt most ({down[0]:+.0%}): {cell(down[1].text)[:120]}
 
-| Line | Text | Interest (0-4) | Clear | Trouble |
-|---|---|---|---|---|
-{chr(10).join(rows)}
+{table(rows)}
 
-Average interest {average['interest']:.1f}, clear {average['clear']:.0%}.
+Interest goes from 0 to 4. Average interest {average['interest']:.1f}, clear {average['clear']:.0%}.
 
 ---
 

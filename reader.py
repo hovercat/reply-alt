@@ -291,6 +291,7 @@ def turning_points(bits, name):
     steps = []
     for before, after in zip(bits, bits[1:]):
         steps.append((after.reactions[name]["success"] - before.reactions[name]["success"], after))
+    steps = steps or [(0, bits[0])]  # a single sentence has no before and after
     return max(steps, key=lambda s: s[0]), min(steps, key=lambda s: s[0])
 
 

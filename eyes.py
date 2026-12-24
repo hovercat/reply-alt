@@ -46,7 +46,7 @@ def split_bits(markdown):
         elif line.strip() and not re.fullmatch(r"[\s|:-]+", line):
             start = line.lstrip()
             kind = "table row" if start[0] == "|" else "list item" if re.match(r"([-*]|\d+\.)\s", start) else "text"
-            sentences = [start.rstrip()] if kind == "table row" else re.split(r"(?<=[.!?])\s+(?=[A-Z`*\"(])", line.strip())
+            sentences = [start.rstrip()] if kind == "table row" else re.split(r"(?<!^\d\.)(?<!^\d\d\.)(?<=[.!?])\s+(?=[A-Z`*\"(])", line.strip())
             bits += [Bit(number, kind, sentence) for sentence in sentences]
     return bits
 

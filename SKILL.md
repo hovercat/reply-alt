@@ -7,7 +7,7 @@ description: Write or improve a README (or any Markdown text) with a simulated h
    Also read the user's own messages about it: why they wanted it, what annoyed them, which example was real.
    **The chat is for you, not for the reader.** It decides what comes first and which example to use. Keep only what helps someone decide, install or use it.
    Leave out how it was built, test details, who said what, and problems that hardly ever happen.
-2. **Draft.** Start from the README the user liked best so far: `~/aiprojects/readme-human-reader/kanons-dings/k6.md` (what you get, one real before/after, install, help when it looks wrong). Open with a concrete moment and what the reader gets. Only claims you checked.
+2. **Draft.** Open with a concrete moment and what the reader gets. Only claims you checked.
 3. **Read.** Run `reader.py FILE`. Five readers look at a picture of the page, then read top to bottom: eyes in code, judgement by the chosen decision model, comments by a Copilot model.
    Low `scene`, `who` or `focus` means the example doesn't explain itself: show where it happens, who talks, and box what matters.
    The main number is how many would install it. For titles run `talk.py FILE titles`.

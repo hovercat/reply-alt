@@ -29,13 +29,32 @@ It can also read your README and show you the lines where people get bored, get 
 
 ## Install
 
+### Claude Code
+
 Type this into the Claude Code chat:
 
 ```
 /plugin install reply-alt --marketplace hovercat/reply-alt
 ```
 
-Answer `y`, then press Enter. So far it's only tested on Linux. It needs two things:
+Answer `y`, then press Enter.
+
+### GitHub Copilot CLI
+
+Run this in your terminal:
+
+```
+copilot plugin marketplace add hovercat/reply-alt
+copilot plugin install reply-alt@reply-alt
+copilot plugin install eyes-alt@reply-alt
+python3 ~/.copilot/installed-plugins/reply-alt/reply-alt/copilot/copilot_keys.py install
+```
+
+The last line is for Alt+M: Copilot's keys can't be changed, so a small program in front of `copilot` catches it. It also shows the current model in Copilot's status line.
+
+### What it needs
+
+So far it's only tested on Linux. It needs two things:
 
 - [uv](https://docs.astral.sh/uv/), a small tool that runs Python scripts
 - a GitHub login with Copilot, for example through the [gh](https://cli.github.com) tool. No API key needed.
@@ -48,7 +67,7 @@ To check READMEs you also need Firefox.
 
 Ask Claude: "Read my README with the human reader."
 
-To have Claude's own answers checked every time, put this line into `~/.claude/CLAUDE.md`:
+To have Claude's own answers checked every time, put this line into `~/.claude/CLAUDE.md`, or `~/.copilot/copilot-instructions.md` for Copilot:
 
 ```
 Check almost every reply with the human-reader skill.

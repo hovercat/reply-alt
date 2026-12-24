@@ -64,4 +64,4 @@ Every checked answer is saved with notes in `~/aiprojects/readme-human-reader/re
 
 ## Todo
 
-- [ ] Before this repo goes public: replace the personal reader profile and the name in `reader.py` and `SKILL.md` with a neutral "power user". Then amend and force push, so the old text is gone from the git history too.
+- [ ] Before this repo goes public: replace the personal reader profile and the name in `reader.py` and `SKILL.md` with a neutral "power user". Then squash everything into one commit and force push: amending alone leaves the old text in earlier commits.

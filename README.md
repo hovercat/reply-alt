@@ -61,3 +61,7 @@ Like a person, one sentence at a time, without knowing what comes next. It has q
 It is still an AI, and nobody has compared it with real people yet. The percentage is a hint: how likely you know what happened and what to do next.
 
 Every checked answer is saved with notes in `~/aiprojects/readme-human-reader/replies/`.
+
+## Todo
+
+- [ ] Before this repo goes public: replace the personal reader profile and the name in `reader.py` and `SKILL.md` with a neutral "power user". Then amend and force push, so the old text is gone from the git history too.

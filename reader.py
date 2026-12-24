@@ -144,7 +144,8 @@ def eye_costs(word):
     """How hard a word is for the eyes: (log-odds of jumping over it, milliseconds if they stop on it)."""
     bare = re.sub(r"['’]s\b|\W", "", word)
     zipf = zipf_frequency(bare, "en") if bare else 7  # 7 = "the", 0 = never seen
-    return -0.35 - 0.222 * len(bare) + 0.324 * (len(bare) <= 3) + 0.194 * zipf, 272 + 8.5 * len(bare) - 12.6 * zipf
+    familiar = len(bare) <= 3 and zipf >= 6  # is, a, but, and: flown over. Not "cpr", short as it is.
+    return -0.132 - 0.235 * len(bare) + 0.346 * familiar + 0.167 * zipf, 272 + 8.5 * len(bare) - 12.6 * zipf
 
 
 def move_eyes(bit, skimming, rng):
@@ -153,7 +154,7 @@ def move_eyes(bit, skimming, rng):
     for word in bit.text.split():
         odds, stop_ms = eye_costs(word)
         if jumped_over is not None:  # two in a row are rare, except when the first was long
-            odds += 0.141 * jumped_over - 0.824
+            odds += 0.14 * jumped_over - 0.821
         skip = 1 / (1 + math.exp(-odds))
         if skimming and bit.kind not in ("heading", "code") and "**" not in word:
             skip = 1 - (1 - skip) * 0.45
@@ -173,7 +174,7 @@ def flow(bit):
     if bit.kind in ("heading", "code"):
         return 0, []
     text = re.sub(r"`[^`]*`|\]\([^)]*\)|https?://\S+", " ", bit.text)  # names and links are looked at, not read
-    words = [w for w in re.split(r"[\s/–—-]+", text) if re.search(r"\w", w) and not re.search(r"\w[A-Z]", w)]  # READMEs, TypeSafe
+    words = [w for w in re.split(r"[\s/–—-]+", text) if re.search(r"\w", w) and not re.search(r"[a-z][A-Z]|[A-Z]{2}[a-z]", w)]  # TypeSafe, READMEs
     if len(words) < 4:
         return 0, []
     costs = [eye_costs(w) for w in words]

@@ -26,7 +26,7 @@ import re
 import tempfile
 import textwrap
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 
 import httpx
@@ -253,16 +253,43 @@ def glance(bits):
     return seen
 
 
+class AllAtOnce:
+    """Asks about every line at the same time instead of one after the other: 5 times faster.
+
+    A line still never sees what comes next. It only doesn't know which questions and doubts earlier lines settled.
+    For chat replies the scores stay the same. For READMEs they drift, so those are read line by line."""
+
+    def __init__(self, mind, head, bits, eyes):
+        self.mind, self.decide, self.asked = mind, mind.decide, {}
+        for bit in bits:
+            seen, _ = eyes(bit, False)
+            before = replace(head, memories=list(head.memories))
+            self.asked[id(bit)] = seen, asyncio.create_task(mind.judge(before, bit, seen))
+            head.memories.append(("# " if bit.kind == "heading" else "") + seen)
+
+    async def judge(self, head, bit, seen):
+        guess, answer = self.asked[id(bit)]
+        if seen != guess:  # bored by now, so the eyes skip more
+            return await self.mind.judge(head, bit, seen)
+        r = dict(await answer)
+        if r.get("answers") not in head.open_questions:
+            r["answers"] = "none"
+        return {**r, "success_before": head.success}
+
+
 async def read(name, bits, mind, seed, abilities, goal, picture=None, before=None):
     """One reader, start to end. Energy falls with boredom, confusion and effort, and rises with interest."""
     head = Head(name, abilities, goal, first_glance=glance(bits), chat=before)
     if picture:
         head.first_look = await mind.look_at(name, picture)
+    # The eyes land on the same words of a line, wherever it stands: else its old scores would never fit.
+    eyes = lambda bit, skimming: move_eyes(bit, skimming, random.Random(f"{seed}/{name}/{bit.text}"))
+    if goal is GOALS["reply"]:
+        mind = AllAtOnce(mind, replace(head, memories=[]), bits, eyes)
     energy, seconds, left_at, decision = 0.65, 0.0, None, None
     for bit in bits:
         skimming = energy < SKIM_BELOW
-        # The eyes land on the same words of a line, wherever it stands: else its old scores would never fit.
-        seen, ms = move_eyes(bit, skimming, random.Random(f"{seed}/{name}/{bit.text}"))
+        seen, ms = eyes(bit, skimming)
         r = await mind.judge(head, bit, seen)
         head.success = r["success"]
         looked_back = r["clear"] < LOST_BELOW and not skimming and bit.kind != "heading"

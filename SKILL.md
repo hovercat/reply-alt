@@ -22,4 +22,6 @@ In Claude Code it finds the user's last message by itself and prints `answers wh
 
 **Scores are kept** in `~/aiprojects/readme-human-reader/scores.jsonl`. After a change, only the changed line, the next one and the final verdict are asked again; the other lines keep their old scores. `--fresh` asks everything again.
 
+**No Jev key?** `--model microsoft-decision-1-1` uses the GitHub login instead. Slower (3 s instead of 1 s for a reply), and its scores can't be compared with Jev's.
+
 Texts go to TypeSafe (Jev) and GitHub Copilot: ask before sending anything confidential.

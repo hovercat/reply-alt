@@ -17,6 +17,6 @@ description: Write or improve a README (or any Markdown text) with a simulated h
 **The user comments on the text?** Pass it on with `talk.py FILE comment "..."`, show who agrees, then act on it. The user's word beats the score.
 
 **A chat reply to the user?** Write it to a scratch file and run `reader.py FILE --goal reply --no-voice`. Fix it if the user would not know what happened
-or what to do next: no unexplained names, result first.
+or what to do next: no unexplained names, result first. Every check is logged in `~/aiprojects/readme-human-reader/replies/` for the user to read.
 
 Texts go to TypeSafe (Jev) and GitHub Copilot: ask before sending anything confidential.

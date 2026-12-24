@@ -25,6 +25,7 @@ import re
 import tempfile
 from collections import Counter
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 
 import httpx
 from wordfreq import zipf_frequency
@@ -60,6 +61,8 @@ ABILITIES = {
     "doubt": "remembers claims it does not believe or that worry it",
 }
 # What the text is for: the questions a reader arrives with, and what counts as success.
+REPLIES = pathlib.Path.home() / "aiprojects/readme-human-reader/replies"
+
 GOALS = {
     "install": {
         "now": "If this reader had to decide right now, would they install it?",
@@ -330,6 +333,35 @@ async def speak(text, weak, trips, model):
         await client.stop()
 
 
+def log_reply(file, bits, trip, average):
+    """One page per checked reply, for the user to look at: the score, a note per sentence, the draft."""
+    written = datetime.fromtimestamp(file.stat().st_mtime)
+    cell = lambda text: text.replace("\n", " ").replace("|", "\\|")
+    rows = [f"| {b.line} | {cell(b.text)[:90]} | {mean(b, 'interest'):.1f} | {mean(b, 'clear'):.0%} | {', '.join(troubles(b))} |"
+            for b in bits]
+    up, down = turning_points(bits, trip["reader"])
+    page = f"""# {trip['success']:.0%}: does the user know what happened and what to do next?
+
+Draft from {written:%Y-%m-%d %H:%M}. Against it: {trip['against']}.
+
+- Helped most ({up[0]:+.0%}): {cell(up[1].text)[:120]}
+- Hurt most ({down[0]:+.0%}): {cell(down[1].text)[:120]}
+
+| Line | Text | Interest (0-4) | Clear | Trouble |
+|---|---|---|---|---|
+{chr(10).join(rows)}
+
+Average interest {average['interest']:.1f}, clear {average['clear']:.0%}.
+
+---
+
+{file.read_text()}"""
+    REPLIES.mkdir(parents=True, exist_ok=True)
+    log = REPLIES / f"{written:%Y-%m-%d_%H-%M-%S}_{trip['success'] * 100:.0f}.md"
+    log.write_text(page)
+    return log
+
+
 async def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("file", type=pathlib.Path)
@@ -381,6 +413,9 @@ async def main():
     average = {key: sum(mean(b, key) for b in body) / len(body) for key in ("interest", "clear")}
     average["success"] = success
     print(f"\n{args.goal.upper()} {success:.0%}, average interest {average['interest']:.2f}/4, clear {average['clear']:.2f}, {mind.tokens} Jev tokens")
+
+    if args.goal == "reply":
+        print(f"logged: {log_reply(args.file, bits, trips[0], average)}")
 
     if args.json:
         args.json.write_text(json.dumps({

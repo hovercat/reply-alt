@@ -1,0 +1,1 @@
+{ "name": "reply-alt", "owner": { "name": "hovercat" }, "plugins": [{ "name": "reply-alt", "source": "./" }] }

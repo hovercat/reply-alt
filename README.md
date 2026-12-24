@@ -1,0 +1,63 @@
+# reply-alt: a test reader for Claude's replies
+
+Claude's answers can be long and hard to follow. With reply-alt, a simulated reader goes through the draft before you do. Claude fixes what was unclear, and you get the better answer:
+
+```text
+user@laptop:~/shop$ claude
+
+> did you fix the login?
+
+  Claude's draft:
+  "I adjusted the handler and the tests."
+  Reader: 26% clear
+
+  +---------------------------------------+
+  | Yes, the login works again. It logged |
+  | people out after 5 minutes, now it    |
+  | keeps them logged in. All tests pass, |
+  | you don't need to do anything.        |
+  +---------------------------------------+
+  Reader: 74% clear
+
+> _
+```
+
+It can also read your README and show you the lines where people get bored, get lost or leave.
+
+> [!IMPORTANT]
+> **This README is written by AI.**
+
+## Install
+
+Type this into the Claude Code chat:
+
+```
+/plugin install reply-alt --marketplace hovercat/reply-alt
+```
+
+Answer `y`, then press Enter. So far it's only tested on Linux. It needs two things:
+
+- [uv](https://docs.astral.sh/uv/), a small tool that runs Python scripts
+- an API key from [TypeSafe](https://typesafe.ai), the AI service that does the reading. Put `export TYPESAFE_API_KEY=your-key` into your `~/.zshrc` or `~/.bashrc`.
+
+To check READMEs you also need Firefox and a GitHub login with Copilot.
+
+**Your text is sent to TypeSafe**, and READMEs also to GitHub Copilot. Leave out passwords and private data.
+
+## Use it
+
+Ask Claude: "Read my README with the human reader."
+
+To have Claude's own answers checked every time, put this line into `~/.claude/CLAUDE.md`:
+
+```
+Check almost every reply with the human-reader skill.
+```
+
+## How it reads
+
+Like a person, one sentence at a time, without knowing what comes next. It has questions in mind, looks back when something is unclear, and gets tired of dull lines until it skims or leaves.
+
+It is still an AI, and nobody has compared it with real people yet. The percentage is a hint: how likely you know what happened and what to do next.
+
+Every checked answer is saved with notes in `~/aiprojects/readme-human-reader/replies/`.

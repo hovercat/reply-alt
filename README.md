@@ -40,7 +40,7 @@ Answer `y`, then press Enter. So far it's only tested on Linux. It needs two thi
 - [uv](https://docs.astral.sh/uv/), a small tool that runs Python scripts
 - a GitHub login with Copilot, for example through the [gh](https://cli.github.com) tool. No API key needed.
 
-To check READMEs you also need Firefox and a GitHub login with Copilot.
+To check READMEs you also need Firefox.
 
 **Your text is sent to GitHub Copilot**, or to TypeSafe if you choose Jev. When Claude's answers are checked, your last message and Claude's answer before it are sent too, without pasted text. Leave out passwords and private data.
 

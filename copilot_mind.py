@@ -4,6 +4,7 @@ Preview since 2026-12-12, names and format may still change: https://github.blog
 """
 
 import asyncio
+import logging
 import os
 import tempfile
 import time
@@ -29,6 +30,8 @@ class CopilotMind:
 
     async def __aenter__(self):
         from copilot import CopilotClient
+
+        logging.getLogger("copilot").setLevel(logging.CRITICAL)  # else a page of errors for every "too many", which is retried anyway
 
         # The runtime that SDK 1.0.35 brings along still has decision models switched off.
         flags = ",".join(filter(None, [os.environ.get("COPILOT_CLI_ENABLED_FEATURE_FLAGS"), "DECISIONS_API"]))

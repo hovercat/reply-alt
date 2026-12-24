@@ -42,7 +42,7 @@ Answer `y`, then press Enter. So far it's only tested on Linux. It needs two thi
 
 To check READMEs you also need Firefox and a GitHub login with Copilot.
 
-**Your text is sent to TypeSafe**, and READMEs also to GitHub Copilot. Leave out passwords and private data.
+**Your text is sent to TypeSafe**, and READMEs also to GitHub Copilot. When Claude's answers are checked, your last message and Claude's answer before it are sent to TypeSafe too, without pasted text. Leave out passwords and private data.
 
 ## Use it
 
@@ -63,6 +63,8 @@ Check almost every reply with the human-reader skill.
 Like a person, one sentence at a time, without knowing what comes next. Its eyes jump over about 4 of 10 words, like those of 84 real people in a [reading study](https://osf.io/sjefs/), and it notices when they get stuck on heavy words. It has questions in mind, looks back when something is unclear, and gets tired of dull lines until it skims or leaves.
 
 Only the eyes were compared with real people. What it understands and feels comes from an AI. The percentage is a hint: how likely you know what happened and what to do next.
+
+For Claude's answers, it also knows your last message and says whether the answer fits it. In a test with 24 real answers, it always told the right message from a wrong one.
 
 Every checked answer is saved with notes in `~/aiprojects/readme-human-reader/replies/`.
 

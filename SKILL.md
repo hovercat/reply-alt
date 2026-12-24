@@ -18,5 +18,6 @@ description: Write or improve a README (or any Markdown text) with a simulated h
 
 **A chat reply to the user?** Write it to a scratch file and run `reader.py FILE --goal reply --no-voice`. Fix it if the user would not know what happened
 or what to do next: no unexplained names, result first. Check every rewrite again, up to 3 rounds, and send the best one: a rewrite is often worse. Every check is logged in `~/aiprojects/readme-human-reader/replies/` for the user to read.
+In Claude Code it finds the user's last message by itself and prints `answers what you wrote: N%`. Under about 60%: reread the message, something was missed. Outside of a session use `--chat FILE`.
 
 Texts go to TypeSafe (Jev) and GitHub Copilot: ask before sending anything confidential.

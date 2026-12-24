@@ -31,6 +31,7 @@ from datetime import datetime
 
 import httpx
 
+import chat
 import look
 from eyes import Bit, eye_trouble, flow, move_eyes, split_bits
 
@@ -62,6 +63,7 @@ ABILITIES = {
     "goals": "arrives with questions and notices which stay open",
     "flow": "feels whether the eyes glide or get stuck",
     "doubt": "remembers claims it does not believe or that worry it",
+    "chat": "knows what was said before a reply (only in a Claude Code session, or with --chat)",
 }
 # What the text is for: the questions a reader arrives with, and what counts as success.
 REPLIES = pathlib.Path.home() / "aiprojects/readme-human-reader/replies"
@@ -121,6 +123,7 @@ class Head:
     doubts: list = field(default_factory=list)
     first_glance: list = field(default_factory=list)
     first_look: dict = field(default_factory=dict)  # see look.AT_A_GLANCE
+    chat: dict | None = None  # see chat.before_reply
 
     def __post_init__(self):
         self.open_questions = dict(self.goal["questions"])
@@ -130,6 +133,8 @@ class Head:
 
     def state(self, deciding=False):
         state = {"reader": READERS[self.reader], "in_mind": self.in_mind()}
+        if self.chat:
+            state["chat_before_this_reply"] = self.chat
         if "glance" in self.abilities and not deciding:
             state["saw_at_first_glance"] = self.first_glance
         if self.first_look:
@@ -165,6 +170,12 @@ class Mind:
     async def look_at(self, reader, picture):
         return await self.ask({"reader": READERS[reader], "page_as_seen": "PAGE_PICTURE"},
                               {name: {"type": "noul", "instructions": ask} for name, (ask, _) in look.AT_A_GLANCE.items()}, picture)
+
+    async def answered(self, reader, text, before):
+        """Asked once about the whole reply. Asked line by line, good replies seemed to answer nothing."""
+        got = await self.ask({"reader": READERS[reader], **before, "reply": text},
+                             {"does": {"type": "noul", "instructions": "Does `reply` answer or do what the reader wrote in `reader_wrote`?"}})
+        return got["does"]
 
     async def judge(self, head, bit, seen):
         just_read = {"kind": bit.kind, "text": seen}
@@ -210,10 +221,10 @@ def glance(bits):
     return seen
 
 
-async def read(name, bits, mind, seed, abilities, goal, picture=None):
+async def read(name, bits, mind, seed, abilities, goal, picture=None, before=None):
     """One reader, start to end. Energy falls with boredom, confusion and effort, and rises with interest."""
     rng = random.Random(f"{seed}/{name}")
-    head = Head(name, abilities, goal, first_glance=glance(bits))
+    head = Head(name, abilities, goal, first_glance=glance(bits), chat=before)
     if picture:
         head.first_look = await mind.look_at(name, picture)
     energy, seconds, left_at, decision = 0.65, 0.0, None, None
@@ -307,16 +318,17 @@ def table(rows):
     return "```text\n" + "\n".join(out) + "\n```"
 
 
-def log_reply(file, bits, trip, average):
+def log_reply(file, bits, trip, average, before=None, answers=None):
     """One page per checked reply, for the user to look at: the score, a note per sentence, the draft."""
     written = datetime.fromtimestamp(file.stat().st_mtime)
     cell = lambda text: text.replace("\n", " ")
     rows = [(b.line, b.text, f"{mean(b, 'interest'):.1f}", f"{mean(b, 'clear'):.0%}", ", ".join(troubles(b) + eye_trouble(b))) for b in bits]
     up, down = turning_points(bits, trip["reader"])
+    wrote = f"\nUli wrote: *{cell(before['reader_wrote'])[:300]}*\n\nDoes the reply answer that? {answers:.0%}\n" if before else ""
     page = f"""# {trip['success']:.0%}: does the user know what happened and what to do next?
 
 Draft from {written:%Y-%m-%d %H:%M}. Against it: {trip['against']}.
-
+{wrote}
 - Helped most ({up[0]:+.0%}): {cell(up[1].text)[:120]}
 - Hurt most ({down[0]:+.0%}): {cell(down[1].text)[:120]}
 
@@ -344,6 +356,7 @@ async def main():
     ap.add_argument("--voice", default="gpt-6-luna", help="Copilot model (mouth)")
     ap.add_argument("--no-voice", action="store_true", help="scores only, no Copilot")
     ap.add_argument("--without", nargs="*", choices=ABILITIES, default=[], help="switch thinking abilities off")
+    ap.add_argument("--chat", type=pathlib.Path, help="JSON with assistant_had_said and reader_wrote, instead of the running session")
     ap.add_argument("--json", type=pathlib.Path, help="also write every reaction to this file")
     args = ap.parse_args()
     goal = GOALS[args.goal]
@@ -353,10 +366,14 @@ async def main():
     abilities = set(ABILITIES) - set(args.without)
     has_example = any(b.kind == "code" for b in bits)
     picture = look.picture(text) if "look" in abilities and args.goal == "install" and has_example else None
+    before = None
+    if args.goal == "reply" and "chat" in abilities:
+        before = chat.short(json.loads(args.chat.read_text())) if args.chat else chat.before_reply()
     headers = {"Authorization": f"Bearer {os.environ['TYPESAFE_API_KEY']}"}
     async with httpx.AsyncClient(base_url="https://api.typesafe.ai", headers=headers, timeout=60) as client:
         mind = Mind(client, args.model)
-        trips = await asyncio.gather(*(read(name, bits, mind, args.seed, abilities, goal, picture) for name in args.readers or goal["readers"]))
+        trips = await asyncio.gather(*(read(name, bits, mind, args.seed, abilities, goal, picture, before) for name in args.readers or goal["readers"]))
+        answers = await mind.answered(trips[0]["reader"], text, before) if before else None
 
     print("line  interest  clear  notes")
     for bit in bits:
@@ -389,11 +406,13 @@ async def main():
     print(f"\n{args.goal.upper()} {success:.0%}, average interest {average['interest']:.2f}/4, clear {average['clear']:.2f}, {mind.tokens} Jev tokens")
 
     if args.goal == "reply":
-        print(f"logged: {log_reply(args.file, bits, trips[0], average)}")
+        if before:
+            print(f"answers what {trips[0]['reader']} wrote: {answers:.0%} ({' '.join(before['reader_wrote'].split())[:80]!r})")
+        print(f"logged: {log_reply(args.file, bits, trips[0], average, before, answers)}")
 
     if args.json:
         args.json.write_text(json.dumps({
-            "file": args.file.name, "seed": args.seed, "model": args.model, "average": average,
+            "file": args.file.name, "seed": args.seed, "model": args.model, "average": average, "answers": answers,
             "abilities": sorted(abilities), "readers": trips, "bits": [asdict(b) for b in bits]}, indent=1, ensure_ascii=False))
 
     weak = weakest(bits, args.weak)

@@ -33,6 +33,7 @@ class CopilotMind:
 
         logging.getLogger("copilot").setLevel(logging.CRITICAL)  # else a page of errors for every "too many", which is retried anyway
 
+        os.environ.pop("COPILOT_CLI_PATH", None)  # set inside Copilot, but the SDK needs the runtime it brings itself
         # The runtime that SDK 1.0.35 brings along still has decision models switched off.
         flags = ",".join(filter(None, [os.environ.get("COPILOT_CLI_ENABLED_FEATURE_FLAGS"), "DECISIONS_API"]))
         self.client = CopilotClient(working_directory=tempfile.mkdtemp(), env={**os.environ, "COPILOT_CLI_ENABLED_FEATURE_FLAGS": flags})

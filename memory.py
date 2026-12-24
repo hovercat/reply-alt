@@ -3,7 +3,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["httpx>=0.27", "wordfreq>=3.1", "github-copilot-sdk>=1.0.35", "markdown-it-py>=3"]
 # ///
-"""Go through all Claude Code chats of a project like someone who lived them, forget most of it, print what sticks.
+"""Go through all Claude Code and Copilot chats of a project like someone who lived them, forget most of it, print what sticks.
 
 Use the result as raw material for a README: write from what is worth remembering, not from a feature list.
 A moment sticks if it was striking (judged by the model chosen with Alt+M), recent, or said by the person themselves (own words
@@ -17,6 +17,7 @@ import json
 import pathlib
 import re
 
+import chat as chats
 import reader
 
 STRIKING = [
@@ -32,7 +33,16 @@ FORGETTING, OWN_WORDS, BATCH = 0.15, 1.3, 15
 def sessions(folder):
     """All chats that were held in this folder."""
     name = re.sub(r"[^A-Za-z0-9]", "-", str(folder.resolve()))
-    return list((pathlib.Path.home() / ".claude/projects" / name).glob("*.jsonl"))
+    copilot = [f.with_name("events.jsonl") for f in chats.COPILOT.glob("*/workspace.yaml") if f"\ncwd: {folder.resolve()}\n" in "\n" + f.read_text()]
+    return [*(pathlib.Path.home() / ".claude/projects" / name).glob("*.jsonl"), *(f for f in copilot if f.exists())]
+
+
+def as_claude(row):
+    """A Copilot event in the shape of a Claude Code one."""
+    kind = {"user.message": "user", "assistant.message": "assistant"}.get(row.get("type"))
+    if not kind or row.get("agentId") or row["data"].get("parentToolCallId") or row["data"].get("source", "user") != "user":
+        return {}
+    return {"type": kind, "uuid": row["id"], "timestamp": row["timestamp"], "message": {"content": row["data"].get("content") or ""}}
 
 
 def moments(transcripts):
@@ -44,6 +54,8 @@ def moments(transcripts):
                 row = json.loads(line)
             except json.JSONDecodeError:  # a chat in use: the last line may be half written
                 continue
+            if transcript.name == "events.jsonl":
+                row = as_claude(row)
             if row.get("attachment", {}).get("type") == "queued_command" and (row["attachment"].get("origin") or {}).get("kind") == "human":
                 row = {**row, "type": "user", "message": {"content": row["attachment"]["prompt"]}}  # sent while Claude was working
             if row.get("type") in ("user", "assistant") and not (row.get("isMeta") or row.get("isSidechain") or row.get("isCompactSummary")):

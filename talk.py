@@ -29,6 +29,7 @@ from reader import READERS, Mind, split_bits
 async def write(system, payload, model):
     from copilot import CopilotClient
 
+    os.environ.pop("COPILOT_CLI_PATH", None)  # see copilot_mind.py
     client = CopilotClient(working_directory=tempfile.mkdtemp())
     await client.start()
     try:

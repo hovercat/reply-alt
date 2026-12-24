@@ -1,4 +1,4 @@
-"""What was said before a reply: taken from the Claude Code session file, so nobody has to pass it along."""
+"""What was said before a reply: taken from the session file of Claude Code or Copilot, so nobody has to pass it along."""
 
 import json
 import os
@@ -6,6 +6,7 @@ import pathlib
 import re
 
 SESSIONS = pathlib.Path.home() / ".claude/projects"
+COPILOT = pathlib.Path(os.environ.get("COPILOT_HOME") or pathlib.Path.home() / ".copilot") / "session-state"
 
 
 def shorten(text, start, end):
@@ -21,14 +22,17 @@ def written(content):
     return re.sub(r"<pasted_content.*?</pasted_content[^>]*>", "[pasted text]", content, flags=re.S).strip()
 
 
-def exchanges(session):
-    """Every turn of a session: what the assistant had said, what the reader wrote, and the reply (None while in work)."""
-    turns, said = [], ""
+def records(session):
     for line in session.read_text().splitlines():
         try:
-            record = json.loads(line)
+            yield json.loads(line)
         except json.JSONDecodeError:  # the last line may be half written
             continue
+
+
+def in_claude(session):
+    """What was said, as (who, text). "assistant" is only the last message of a turn."""
+    for record in records(session):
         message, extra = record.get("message") or {}, record.get("attachment") or {}
         wrote = None
         if record.get("isSidechain"):
@@ -38,21 +42,49 @@ def exchanges(session):
         elif extra.get("type") == "queued_command" and (extra.get("origin") or {}).get("kind") == "human":
             wrote = written(extra.get("prompt"))
         if wrote:
-            if turns and turns[-1]["reply"] is None:  # a second message while the first is in work
-                turns[-1]["reader_wrote"] += "\n" + wrote
-            else:
-                turns.append({"assistant_had_said": said, "reader_wrote": wrote, "reply": None})
+            yield "reader", wrote
         elif record["type"] == "assistant" and message.get("stop_reason") == "end_turn" and written(message.get("content")):
-            said = written(message["content"])
+            yield "assistant", written(message["content"])
+
+
+def in_copilot(session):
+    for record in records(session):
+        data = record.get("data", {})
+        text = written(data.get("content"))
+        if not text or record.get("agentId") or data.get("parentToolCallId"):
+            continue
+        if record["type"] == "user.message" and data.get("source", "user") == "user":
+            yield "reader", text
+        elif record["type"] == "assistant.message" and not data.get("toolRequests"):
+            yield "assistant", text
+
+
+def exchanges(session):
+    """Every turn of a session: what the assistant had said, what the reader wrote, and the reply (None while in work)."""
+    turns, said = [], ""
+    for who, text in (in_copilot if session.name == "events.jsonl" else in_claude)(session):
+        if who == "assistant":
+            said = text
             if turns:
                 turns[-1]["reply"] = said
+        elif turns and turns[-1]["reply"] is None:  # a second message while the first is in work
+            turns[-1]["reader_wrote"] += "\n" + text
+        else:
+            turns.append({"assistant_had_said": said, "reader_wrote": text, "reply": None})
     return turns
 
 
+def this_session():
+    """The session file this program was started from, or None. Copilot first: it can be started from inside Claude."""
+    if copilot := os.environ.get("COPILOT_AGENT_SESSION_ID"):
+        return next(iter(COPILOT.glob(f"{copilot}/events.jsonl")), None)
+    return next(iter(SESSIONS.glob(f"*/{os.environ.get('CLAUDE_CODE_SESSION_ID') or '-'}.jsonl")), None)
+
+
 def before_reply():
-    """The exchange this session is answering right now, or None outside of Claude Code."""
-    found = list(SESSIONS.glob(f"*/{os.environ.get('CLAUDE_CODE_SESSION_ID') or '-'}.jsonl"))
-    turns = exchanges(found[0]) if found else []
+    """The exchange this session is answering right now, or None outside of Claude Code and Copilot."""
+    session = this_session()
+    turns = exchanges(session) if session else []
     return short(turns[-1]) if turns else None
 
 

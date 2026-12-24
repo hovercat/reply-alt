@@ -360,6 +360,7 @@ async def speak(text, weak, trips, model):
 
     notes = [{"line": b.line, "text": b.text, "problems": troubles(b),
               "interest_0_to_4": round(mean(b, "interest"), 1), "clear_0_to_1": round(mean(b, "clear"), 2)} for b in weak]
+    os.environ.pop("COPILOT_CLI_PATH", None)  # see copilot_mind.py
     client = CopilotClient(working_directory=tempfile.mkdtemp())
     await client.start()
     try:

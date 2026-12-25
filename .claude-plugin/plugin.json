@@ -1,8 +1,8 @@
 {
   "name": "reply-alt",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "CC-BY-4.0",
-  "description": "A simulated human reader checks AI replies and READMEs before you read them",
+  "description": "A simulated human reader checks AI replies, READMEs, pull requests and any other text: is it clear, appealing, and does it reach its goal?",
   "skills": [
     "./"
   ],

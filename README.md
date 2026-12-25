@@ -24,7 +24,7 @@ user@laptop:~/shop$ claude
 > _
 ```
 
-It can also read your README and show you the lines where people get bored, get lost or leave.
+It also reads your READMEs, pull requests, mails or posts. It tells you if they are clear and appealing, and shows the lines where people get bored, get lost or leave.
 
 > [!IMPORTANT]
 > **Code and documentation are written by AI.** They were made with lots of care, using Claude Opus 5.6 and reply-alt itself.
@@ -67,7 +67,15 @@ To check READMEs you also need Firefox.
 
 ## Use it
 
-Ask Claude or Copilot: "Read my README with the human reader."
+Ask Claude or Copilot: "Read this with the human reader." It works in English and German, for:
+
+- **READMEs:** Would people install it?
+- **Pull requests:** Does a reviewer know what changes, why, and if it was tested?
+- **Any other text**, like a mail. Say who reads it and what should happen: "My landlord should fix the heating this week."
+
+You get a score for that goal, how appealing and how clear the text is, and the weak lines. The AI fixes them and checks again.
+
+The score is a hint, not a promise that your landlord calls back.
 
 To have every answer checked, put the line below into `~/.claude/CLAUDE.md` for Claude, or `~/.copilot/copilot-instructions.md` for Copilot:
 

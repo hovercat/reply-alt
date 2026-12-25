@@ -26,35 +26,44 @@ class Bit:
     line: int
     kind: str  # heading | text | list item | table row | code
     text: str
+    language: str = "en"
     reactions: dict = field(default_factory=dict)
+
+
+def language_of(text):
+    """en or de: whose word list knows these words better?"""
+    words = re.findall(r"[^\W\d_]+", re.sub(r"```.*?```|`[^`]*`|https?://\S+", " ", text, flags=re.S))
+    return max(("en", "de"), key=lambda language: sum(zipf_frequency(word, language) for word in words))
 
 
 def split_bits(markdown):
     """Headings, code blocks and single sentences, in reading order."""
+    language = language_of(markdown)
     bits, code, code_line = [], None, 0
     for number, line in enumerate(markdown.splitlines(), 1):
         if line.lstrip().startswith("```"):
             if code is None:
                 code, code_line = [], number
             else:
-                bits.append(Bit(code_line, "code", "\n".join(code)))
+                bits.append(Bit(code_line, "code", "\n".join(code), language))
                 code = None
         elif code is not None:
             code.append(line)
         elif line.startswith("#"):
-            bits.append(Bit(number, "heading", line.lstrip("# ")))
+            bits.append(Bit(number, "heading", line.lstrip("# "), language))
         elif line.strip() and not re.fullmatch(r"[\s|:-]+", line):
             start = line.lstrip()
             kind = "table row" if start[0] == "|" else "list item" if re.match(r"([-*]|\d+\.)\s", start) else "text"
-            sentences = [start.rstrip()] if kind == "table row" else re.split(r"(?<!^\d\.)(?<!^\d\d\.)(?<=[.!?])\s+(?=[A-Z`*\"(])", line.strip())
-            bits += [Bit(number, kind, sentence) for sentence in sentences]
+            sentences = [start.rstrip()] if kind == "table row" else re.split(r"(?<!^\d\.)(?<!^\d\d\.)(?<=[.!?])\s+(?=[A-ZÄÖÜ`*\"„(])", line.strip())
+            bits += [Bit(number, kind, sentence, language) for sentence in sentences]
     return bits
 
 
-def eye_costs(word):
+def eye_costs(word, language="en"):
     """How hard a word is for the eyes: (log-odds of jumping over it, milliseconds if they stop on it)."""
     bare = re.sub(r"['’]s\b|\W", "", word)
-    zipf = zipf_frequency(bare, "en") if bare else 7  # 7 = "the", 0 = never seen
+    # German texts are full of English words, so there both lists count.
+    zipf = max(zipf_frequency(bare, known) for known in {language, "en"}) if bare else 7  # 7 = "the", 0 = never seen
     familiar = len(bare) <= 3 and zipf >= 6  # is, a, but, and: flown over. Not "cpr", short as it is.
     return -0.132 - 0.235 * len(bare) + 0.346 * familiar + 0.167 * zipf, 272 + 8.5 * len(bare) - 12.6 * zipf
 
@@ -63,7 +72,7 @@ def eye_stops(bit, skimming, rng):
     """Jump from word to word: [(word, milliseconds the eyes stop on it, 0 = jumped over)]."""
     stops, jumped_over = [], None  # jumped_over: length of the previous word, if it was
     for word in bit.text.split():
-        odds, stop_ms = eye_costs(word)
+        odds, stop_ms = eye_costs(word, bit.language)
         if jumped_over is not None:  # two in a row are rare, except when the first was long
             odds += 0.14 * jumped_over - 0.821
         skip = 1 / (1 + math.exp(-odds))
@@ -91,7 +100,7 @@ def flow(bit):
     words = [w for w in re.split(r"[\s/–—-]+", text) if re.search(r"\w", w) and not re.search(r"[a-z][A-Z]|[A-Z]{2}[a-z]", w)]  # TypeSafe, READMEs
     if len(words) < 4:
         return 0, []
-    costs = [eye_costs(w) for w in words]
+    costs = [eye_costs(w, bit.language) for w in words]
     stuck = [w.strip(".,;:!?*\"'()") for w, (_, ms) in zip(words, costs) if ms > STUCK_MS]
     jumps = sum(1 / (1 + math.exp(-odds)) for odds, _ in costs) / len(words)
     return max(-1, min(1, 4 * (jumps - 0.42) - 3 * len(stuck) / len(words))), stuck

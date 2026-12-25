@@ -1,6 +1,6 @@
 # reply-alt: a test reader for what Claude and Copilot answer
 
-[![tests](https://github.com/hovercat/reply-alt/actions/workflows/test.yml/badge.svg)](https://github.com/hovercat/reply-alt/actions/workflows/test.yml) [![safety](https://github.com/hovercat/reply-alt/actions/workflows/safety.yml/badge.svg)](https://github.com/hovercat/reply-alt/actions/workflows/safety.yml)
+[![tests](https://github.com/hovercat/reply-alt/actions/workflows/test.yml/badge.svg)](https://github.com/hovercat/reply-alt/actions/workflows/test.yml) [![safety](https://github.com/hovercat/reply-alt/actions/workflows/safety.yml/badge.svg)](https://github.com/hovercat/reply-alt/actions/workflows/safety.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hovercat/reply-alt/badge)](https://scorecard.dev/viewer/?uri=github.com/hovercat/reply-alt)
 
 AI answers can be long and hard to follow. With reply-alt, a simulated reader goes through the draft before you do. The AI fixes what was unclear, and you get the better answer:
 
@@ -107,7 +107,7 @@ Every checked answer is saved with notes in `~/aiprojects/readme-human-reader/re
 - **It sends** them to GitHub Copilot, or to TypeSafe if you choose Jev. Nowhere else.
 - **It writes** the notes about each check into `~/aiprojects/readme-human-reader/`, and your chosen model into `~/.config/human-reader/`.
 
-On every change, GitHub runs the tests, looks for passwords and keys in all commits, and checks the code for known kinds of security holes. The badges at the top show the result. That finds many mistakes, but it's no guarantee, so feel free to read the code.
+On every change, GitHub runs the tests, looks for passwords and keys in all commits, and checks the code for known kinds of security holes. The badges at the top show the result. The [OpenSSF Scorecard](https://scorecard.dev) is an outside check: it rates from 0 to 10 how carefully a project is run. None of this is a guarantee, so feel free to read the code. Found a hole? See [SECURITY.md](SECURITY.md).
 
 ## License
 

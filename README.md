@@ -79,6 +79,17 @@ Check almost every reply with the human-reader skill.
 
 Ask: "Write a README with the human reader." It goes through all your Claude and Copilot chats in that folder first, to find out what matters. Only what helps the reader ends up in the README.
 
+## Tell it who you are
+
+A beginner stumbles over other things than an expert. Without your help, the reader is just someone with little time. Describe yourself in one or two sentences, and it reads like you:
+
+```
+mkdir -p ~/.config/human-reader
+echo "Nurse, new to programming, on a Mac. Wants every step explained." > ~/.config/human-reader/me
+```
+
+This description is sent along with the text, so write only what you want to share.
+
 ## Switch the model
 
 Press **Alt+M** to switch to the next model. The current one is shown below the prompt.
@@ -103,7 +114,7 @@ Every checked answer is saved with notes in `~/aiprojects/readme-human-reader/re
 
 ## Is it safe?
 
-- **It reads** the text you check and your last messages. For a README also your old chats in that folder.
+- **It reads** the text you check, your last messages, and how you described yourself. For a README also your old chats in that folder.
 - **It sends** them to GitHub Copilot, or to TypeSafe if you choose Jev. Nowhere else.
 - **It writes** the notes about each check into `~/aiprojects/readme-human-reader/`, and your chosen model into `~/.config/human-reader/`.
 

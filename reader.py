@@ -36,8 +36,10 @@ import look
 import scores
 from eyes import eye_trouble, flow, move_eyes, split_bits
 
+ME = pathlib.Path.home() / ".config/human-reader/me"  # who you are, in your own words
+ANYONE = "In the middle of their own work, and waits for this. Has little time, wants the point first and plain words."
 READERS = {
-    "power-user": "Power user and developer on Linux, several terminals open. Hates fluff, wants the point first, likes data.",
+    "you": (ME.read_text().strip() if ME.exists() else "") or ANYONE,
     "beginner": "Installed Claude Code last week. Does not know what a plugin or mod is and is a bit afraid of breaking things.",
     "newcomer": "Developer who followed a link and has never heard of this. Wants to know fast: what is it, is it for me?",
     "skimmer": "Developer with ADHD and ten open tabs. Curious, but gone the moment a line gives nothing.",
@@ -90,7 +92,7 @@ GOALS = {
             "effort": "Too much work or doesn't know how to install it",
             "fit": "Not sure it works on their system",
         },
-        "readers": ["power-user", "beginner", "newcomer", "skimmer", "non-native"],
+        "readers": ["you", "beginner", "newcomer", "skimmer", "non-native"],
     },
     "reply": {  # a chat reply from an assistant that did some work
         "now": "If the message stopped here, would this reader know what happened and what to do next?",
@@ -107,7 +109,7 @@ GOALS = {
             "too_long": "Too much text around the point",
             "terms": "Words or names this reader can't place",
         },
-        "readers": ["power-user"],
+        "readers": ["you"],
     },
 }
 SKIM_BELOW, LEAVE_BELOW, LOST_BELOW = 0.35, 0.08, 0.45

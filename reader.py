@@ -44,6 +44,8 @@ READERS = {
     "newcomer": "Developer who followed a link and has never heard of this. Wants to know fast: what is it, is it for me?",
     "skimmer": "Developer with ADHD and ten open tabs. Curious, but gone the moment a line gives nothing.",
     "non-native": "Developer whose English is a second language. Knows technical words, stumbles over idioms and long sentences.",
+    "reviewer": "Looks after this project and knows its code, but has not seen this change. Has a few minutes to decide whether to merge it.",
+    "audience": ANYONE,  # replaced by --who
 }
 INTEREST = [
     "wants to leave", "bored, eyes slide off", "neutral, keeps going out of habit",
@@ -111,7 +113,53 @@ GOALS = {
         },
         "readers": ["you"],
     },
+    "pr": {
+        "now": "If the pull request text stopped here, would this reader know enough to review the change?",
+        "end": "Does this reader know what changes, why, and what to look at, so they can review it now?",
+        "questions": {
+            "why": "Why is this change needed?",
+            "what": "What is different afterwards?",
+            "tested": "How do I know that it works?",
+            "risk": "What could break, and what should I look at closely?",
+        },
+        "against": {
+            "nothing": "Everything needed is clear",
+            "no_why": "The reason for the change is missing",
+            "no_what": "Unclear what is different afterwards",
+            "distrust": "No sign that it was tested, or a risk is left out",
+            "too_long": "Too much text around the point",
+            "terms": "Words or names this reader can't place",
+        },
+        "readers": ["reviewer"],
+    },
+    "text": {  # anything else: {should} comes from --should
+        "now": "If the text stopped here, would it make this reader want to, and know how to, so that {should}?",
+        "end": "Does `text` make this reader want to, and know how to, so that {should}?",
+        "sees_text": True,  # judged from memory alone, bad texts got more than good ones
+        "questions": {
+            "about": "What is this about?",
+            "me": "Why does it matter to me?",
+            "next": "What am I supposed to do, think or remember?",
+        },
+        "against": {
+            "nothing": "Nothing, it works",
+            "unclear": "Doesn't really get it",
+            "boring": "Gets it, but it is dull",
+            "no_need": "Doesn't see what it has to do with them",
+            "distrust": "Doesn't believe it, or the tone puts them off",
+            "effort": "Too long, or too much work",
+        },
+        "readers": ["audience"],
+    },
 }
+SHOULD = "they read it with pleasure and remember the main point"
+
+
+def goal_for(name, should):
+    goal = GOALS[name]
+    return {**goal, "now": goal["now"].format(should=should), "end": goal["end"].format(should=should)} if name == "text" else goal
+
+
 SKIM_BELOW, LEAVE_BELOW, LOST_BELOW = 0.35, 0.08, 0.45
 MEMORY = 8  # bits still in mind word for word; before that only headings stay
 
@@ -130,6 +178,7 @@ class Head:
     first_look: dict = field(default_factory=dict)  # see look.AT_A_GLANCE
     chat: dict | None = None  # see chat.before_reply
     success: float | None = None  # after the last line
+    read: list = field(default_factory=list)  # every line so far, word for word
 
     def __post_init__(self):
         self.open_questions = dict(self.goal["questions"])
@@ -241,8 +290,9 @@ class Mind:
         return await self.ask({**head.state(), "just_read": just_read}, questions, same_if=same_if, keep={"success_before": head.success})
 
     async def decide(self, head):
-        """The decision uses only what is left in the head, not the text."""
-        return await self.ask(head.state(deciding=True), {
+        """The decision uses only what is left in the head, not the text. Only goals with `sees_text` also get what was read."""
+        text = {"text": "\n\n".join(head.read)} if head.goal.get("sees_text") else {}
+        return await self.ask({**head.state(deciding=True), **text}, {
             "success": {"type": "noul", "instructions": head.goal["end"]},
             "against": {"type": "choice", "criteria": head.goal["against"], "instructions": "What stands most in the way of that, for this reader?"},
         })
@@ -298,6 +348,7 @@ async def read(name, bits, mind, seed, abilities, goal, picture=None, before=Non
     for bit in bits:
         skimming = energy < SKIM_BELOW
         seen, ms = eyes(bit, skimming)
+        head.read.append(bit.text)
         r = await mind.judge(head, bit, seen)
         head.success = r["success"]
         looked_back = r["clear"] < LOST_BELOW and not skimming and bit.kind != "heading"
@@ -420,7 +471,9 @@ async def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("file", type=pathlib.Path)
     ap.add_argument("--readers", nargs="+", choices=READERS, help="default: those that fit --goal")
-    ap.add_argument("--goal", choices=GOALS, default="install", help="install: a README. reply: a chat reply")
+    ap.add_argument("--goal", choices=GOALS, default="install", help="install: a README. reply: a chat reply. pr: a pull request. text: anything else")
+    ap.add_argument("--who", help="for --goal text: who reads it, in a sentence")
+    ap.add_argument("--should", default=SHOULD, help=f"for --goal text: what the text should reach. Default: {SHOULD}")
     ap.add_argument("--weak", type=int, default=8, help="how many weak spots to report")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--model", default=chosen_mind(), help=f"mind, one of {', '.join(MINDS)}. Default: what Alt+M chose")
@@ -431,7 +484,9 @@ async def main():
     ap.add_argument("--chat", type=pathlib.Path, help="JSON with assistant_had_said and reader_wrote, instead of the running session")
     ap.add_argument("--json", type=pathlib.Path, help="also write every reaction to this file")
     args = ap.parse_args()
-    goal = GOALS[args.goal]
+    goal = goal_for(args.goal, args.should)
+    if args.who:
+        READERS["audience"] = args.who
 
     text = args.file.read_text()
     bits = split_bits(text)
@@ -475,7 +530,7 @@ async def main():
     prose = [flow(b)[0] for b in bits if b.kind not in ("heading", "code")]
     if prose:
         print(f"\nflow: the eyes glide through {sum(f > 0.2 for f in prose)} of {len(prose)} lines, {sum(f < 0 for f in prose)} feel heavy")
-    print(f"\n{args.goal.upper()} {success:.0%}, average interest {average['interest']:.2f}/4, clear {average['clear']:.2f}, {mind.tokens} tokens from {args.model}")
+    print(f"\n{args.goal.upper()} {success:.0%}, appealing {average['interest'] / 4:.0%}, clear {average['clear']:.0%}, {mind.tokens} tokens from {args.model}")
     print(f"asked {kept.asked} times, kept {kept.reused} old answers")
 
     if args.goal == "reply":

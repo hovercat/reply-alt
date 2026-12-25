@@ -1,7 +1,22 @@
 ---
 name: human-reader
-description: Write or improve a README (or any Markdown text) with a simulated human reader that reads it bit by bit and reports boring, unclear or skipped lines, and with a memory step that finds what is worth telling from a chat. Use when writing or reviewing a README, docs or a post, when the user comments on such a text, or asks whether a text is boring, clear or human.
+description: Write or improve any text (README, pull request, mail, post, invitation, application, chat reply) with a simulated human reader that reads it bit by bit, says how clear and appealing it is and whether it reaches its goal, and reports boring, unclear or skipped lines. Has a memory step that finds what is worth telling from a chat. Use when writing or reviewing such a text, when the user comments on one, or asks whether a text is boring, clear, appealing or human.
 ---
+
+**Pick the goal first.** It decides who reads and what counts as success:
+
+| Text | Command | Main number |
+|---|---|---|
+| README | `reader.py FILE` | would they install it? |
+| pull request | `reader.py FILE --goal pr` | can a reviewer judge it now? |
+| chat reply | `reader.py FILE --goal reply --no-voice` | does the user know what happened and what to do? |
+| anything else | `reader.py FILE --goal text --who "..." --should "..."` | do they want to do it, and know how? |
+
+`--who` is one sentence about the real reader, `--should` what they do afterwards ("they call the landlord today"). Take both from the user's words, ask if you can't tell.
+`appealing` is how much people want to read on. If the goal is reached but it is dull: open with something concrete, cut what says nothing. Never make a text more appealing with claims that aren't true.
+For everything but READMEs skip step 1 below. Fix the weak lines, check again, up to 3 rounds, keep the best version.
+
+## READMEs
 
 1. **Remember. Never skip this for a README.** In the project's folder, run `memory.py --about "<one sentence>"`. It goes through all chats held there.
    Also read the user's own messages about it: why they wanted it, what annoyed them, which example was real.
@@ -14,6 +29,8 @@ description: Write or improve a README (or any Markdown text) with a simulated h
 4. **Fix** the worst lines: cut, move or make concrete. `eyes stuck on` names words to swap for short, common ones. Ignore advice that is wrong or adds waffle.
 5. **Compare** old and new with `--no-voice --seed 1` and `--seed 2`, in parallel. Keep the better one, even if it is the old one.
    Stop when the score stops rising: it is a hint, not the goal.
+
+## Everything else
 
 **The user comments on the text?** Pass it on with `talk.py FILE comment "..."`, show who agrees, then act on it. The user's word beats the score.
 

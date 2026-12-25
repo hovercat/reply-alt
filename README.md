@@ -27,7 +27,7 @@ user@laptop:~/shop$ claude
 It can also read your README and show you the lines where people get bored, get lost or leave.
 
 > [!IMPORTANT]
-> **This README is written by AI.**
+> **Code and documentation are written by AI.** They were made with lots of care, using Claude Opus 5.6 and reply-alt itself.
 
 ## Install
 

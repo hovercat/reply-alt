@@ -1,5 +1,7 @@
 # reply-alt: a test reader for what Claude and Copilot answer
 
+[![tests](https://github.com/hovercat/reply-alt/actions/workflows/test.yml/badge.svg)](https://github.com/hovercat/reply-alt/actions/workflows/test.yml)
+
 AI answers can be long and hard to follow. With reply-alt, a simulated reader goes through the draft before you do. The AI fixes what was unclear, and you get the better answer:
 
 ```text
@@ -98,10 +100,6 @@ Only the eyes were compared with real people. What it understands and feels come
 For answers in a chat, it also knows your last message and says whether the answer fits it. In a test with 24 real answers from Claude, it always told the right message from a wrong one.
 
 Every checked answer is saved with notes in `~/aiprojects/readme-human-reader/replies/`.
-
-## Todo
-
-- [ ] Before this repo goes public: replace the personal reader profile and the name in `reader.py` and `SKILL.md` with a neutral "power user". Do it in every commit with `git filter-repo --replace-text`, then force push. Keep all commits, don't squash.
 
 ## License
 

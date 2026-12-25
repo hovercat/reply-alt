@@ -479,7 +479,7 @@ async def main():
 
     if args.goal == "reply":
         if before:
-            print(f"answers what {trips[0]['reader']} wrote: {answers:.0%} ({' '.join(before['reader_wrote'].split())[:80]!r})")
+            print(f"answers what you wrote: {answers:.0%} ({' '.join(before['reader_wrote'].split())[:80]!r})")
         print(f"logged: {log_reply(args.file, bits, trips[0], average, before, answers)}")
 
     if args.json:

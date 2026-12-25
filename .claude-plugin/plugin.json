@@ -1,6 +1,7 @@
 {
   "name": "reply-alt",
   "version": "0.1.0",
+  "license": "CC-BY-4.0",
   "description": "A simulated human reader checks AI replies and READMEs before you read them",
   "skills": [
     "./"

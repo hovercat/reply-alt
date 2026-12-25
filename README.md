@@ -1,6 +1,6 @@
 # reply-alt: a test reader for what Claude and Copilot answer
 
-[![tests](https://github.com/hovercat/reply-alt/actions/workflows/test.yml/badge.svg)](https://github.com/hovercat/reply-alt/actions/workflows/test.yml)
+[![tests](https://github.com/hovercat/reply-alt/actions/workflows/test.yml/badge.svg)](https://github.com/hovercat/reply-alt/actions/workflows/test.yml) [![safety](https://github.com/hovercat/reply-alt/actions/workflows/safety.yml/badge.svg)](https://github.com/hovercat/reply-alt/actions/workflows/safety.yml)
 
 AI answers can be long and hard to follow. With reply-alt, a simulated reader goes through the draft before you do. The AI fixes what was unclear, and you get the better answer:
 
@@ -100,6 +100,14 @@ Only the eyes were compared with real people. What it understands and feels come
 For answers in a chat, it also knows your last message and says whether the answer fits it. In a test with 24 real answers from Claude, it always told the right message from a wrong one.
 
 Every checked answer is saved with notes in `~/aiprojects/readme-human-reader/replies/`.
+
+## Is it safe?
+
+- **It reads** the text you check and your last messages. For a README also your old chats in that folder.
+- **It sends** them to GitHub Copilot, or to TypeSafe if you choose Jev. Nowhere else.
+- **It writes** the notes about each check into `~/aiprojects/readme-human-reader/`, and your chosen model into `~/.config/human-reader/`.
+
+On every change, GitHub runs the tests, looks for passwords and keys in all commits, and checks the code for known kinds of security holes. The badges at the top show the result. That finds many mistakes, but it's no guarantee, so feel free to read the code.
 
 ## License
 

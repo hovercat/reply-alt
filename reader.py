@@ -18,7 +18,6 @@ Needs TYPESAFE_API_KEY (not with a Copilot --model), and a GitHub login with Cop
 import argparse
 import asyncio
 import json
-import math
 import os
 import pathlib
 import random
@@ -35,7 +34,7 @@ import chat
 import copilot_mind
 import look
 import scores
-from eyes import Bit, eye_trouble, flow, move_eyes, split_bits
+from eyes import eye_trouble, flow, move_eyes, split_bits
 
 READERS = {
     "power-user": "Power user and developer on Linux, several terminals open. Hates fluff, wants the point first, likes data.",

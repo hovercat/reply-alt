@@ -2,6 +2,8 @@
 
 [![tests](https://github.com/hovercat/reply-alt/actions/workflows/test.yml/badge.svg)](https://github.com/hovercat/reply-alt/actions/workflows/test.yml) [![safety](https://github.com/hovercat/reply-alt/actions/workflows/safety.yml/badge.svg)](https://github.com/hovercat/reply-alt/actions/workflows/safety.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hovercat/reply-alt/badge)](https://scorecard.dev/viewer/?uri=github.com/hovercat/reply-alt)
 
+Reply-alt optimizes AI texts for human readers using eye-flow analysis and a cognitive model.
+
 AI answers can be long and hard to follow. With reply-alt, a simulated reader goes through the draft before you do. The AI fixes what was unclear, and you get the better answer:
 
 ```text

@@ -27,6 +27,12 @@ export async function next($: EngineInterface) {
   return `Reader now uses ${all[name]}`
 }
 
+// The page of a reply is written while it is still a draft. This adds the version that was sent.
+export async function addSent($: EngineInterface) {
+  const { exitCode, stderr } = await $.process.run([`${$.plugin.root}/drafts.py`, '--sent', await $.session.id()])
+  if (exitCode) $.ui.log(`Could not add the sent reply to its page: ${stderr.trim().split('\n').at(-1)}`, { to: 'debug' })
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, following) => {
     const started = await following(e)
@@ -34,6 +40,11 @@ export const register: Register = on => {
     // Another session may have switched.
     $.clock.every(5000, () => void show($).catch(() => {}))
     return started
+  })
+  on('turn.complete', ($, e, following) => {
+    // Not awaited: the reply should not wait for it. Subagents (agentId) don't answer the user.
+    if (!e.agentId && e.reason === 'answer') void addSent($).catch(() => {})
+    return following(e)
   })
   on('ui.key', { component: 'Prompt', key: 'm', meta: true }, $ => {
     // Not awaited: a key hook has 50 ms.

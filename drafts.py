@@ -6,14 +6,17 @@
 """What changed from draft to draft of a chat reply, up to the version that was sent. Prints the newest page.
 
 reader.py keeps every checked draft. The sent version comes from the session file, so it is only there once the reply is.
+In Claude Code, hooks/register.ts runs `drafts.py --sent SESSION` after every reply, which adds it.
 """
 
+import argparse
 import difflib
 import json
 import pathlib
 import random
 import re
 import textwrap
+import time
 from dataclasses import replace
 from itertools import groupby
 
@@ -89,7 +92,7 @@ def page(drafts, turn):
     if turn:
         out.append(f"You wrote: *{' '.join(turn['reader_wrote'].split())[:300]}*")
         if not sent:
-            out.append("Not sent yet when this page was written. Run `drafts.py` to update it.")
+            out.append("Not sent yet when this page was written. Claude Code adds the sent reply when it is out. In Copilot, run `drafts.py`.")
     for i, (name, text, note) in enumerate(zip(names, texts, notes)):
         out += ["---", f"## {name}", text.strip()]
         if i:
@@ -123,6 +126,26 @@ def write_pages(session=None):
     return sorted(pages)
 
 
+def add_sent(session, seconds=5):
+    """Called right after a reply. The session file may get the reply a moment later, so wait for it."""
+    drafted = [d["turn"] for line in DRAFTS.read_text().splitlines() if (d := json.loads(line))["session"] == str(session)] if DRAFTS.exists() else []
+    if not drafted:
+        return
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        turns = chat.exchanges(session)
+        if max(drafted) < len(turns) and turns[max(drafted)]["reply"]:
+            break
+        time.sleep(0.2)
+    write_pages(session)
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--sent", metavar="SESSION", help="only add the sent replies of this Claude Code session, print nothing")
+    if sent := parser.parse_args().sent:
+        for file in chat.SESSIONS.glob(f"*/{sent}.jsonl"):
+            add_sent(file)
+        raise SystemExit
     pages = write_pages()
     print(f"{pages[-1].read_text()}\n{pages[-1]}" if pages else f"No drafts in {REPLIES} yet")

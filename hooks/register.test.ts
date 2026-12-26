@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { next, show } from './register'
+import { addSent, next, show } from './register'
 
 function session(chosen?: string) {
   const files = new Map([['/skill/minds.json', '{"a":"Model A","b":"Model B","c":"Model C"}']])
@@ -37,4 +37,15 @@ test('falls back to the first model when the chosen one is gone', async () => {
   const { $, status } = session('old-model')
   await show($)
   expect(status).toEqual(['Model A'])
+})
+
+test('adds the sent reply of this session to its page', async () => {
+  const ran: string[][] = []
+  const $ = {
+    plugin: { root: '/skill' },
+    session: { id: async () => 'abc' },
+    process: { run: async (argv: string[]) => (ran.push(argv), { exitCode: 0, stderr: '' }) },
+  }
+  await addSent($ as never)
+  expect(ran).toEqual([['/skill/drafts.py', '--sent', 'abc']])
 })

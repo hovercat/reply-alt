@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What changed from draft to draft of a chat reply, up to the version that was sent. Prints the newest page.
 
-reader.py notes every checked draft. The sent version comes from the session file, so it is only there once the reply is.
+reader.py keeps every checked draft. The sent version comes from the session file, so it is only there once the reply is.
 """
 
 import difflib
@@ -12,14 +12,20 @@ from itertools import groupby
 
 import chat
 
-REPLIES = pathlib.Path.home() / "aiprojects/readme-human-reader/replies"
-NOTES = "drafts.jsonl"
+FOLDER = pathlib.Path.home() / "aiprojects/readme-human-reader"
+REPLIES = FOLDER / "replies"  # one page per reply
+DRAFTS = FOLDER / "drafts.jsonl"  # what the pages are made of
 
 
-def note(log, text, score, session, turn):
-    """Remember a draft and which message of which session it answers."""
-    with (log.parent / NOTES).open("a") as notes:
-        notes.write(json.dumps({"session": str(session), "turn": turn, "log": log.name, "score": score, "text": text}, ensure_ascii=False) + "\n")
+def keep(written, text, score, notes, session, turn):
+    """Remember a draft, its notes and which message of which session it answers. Returns the page of that reply."""
+    draft = {"session": str(session or ""), "turn": turn, "written": written, "score": score, "notes": notes, "text": text}
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    with DRAFTS.open("a") as file:
+        file.write(json.dumps(draft, ensure_ascii=False) + "\n")
+    if not session:  # nobody knows which drafts belong together
+        return write_page([draft], None)
+    return write_pages(session)[-1]
 
 
 def sentences(text):
@@ -41,37 +47,47 @@ def sent_version(turn, draft):
 def page(drafts, turn):
     names = [f"Draft {i} ({d['score']:.0%})" for i, d in enumerate(drafts, 1)]
     texts = [d["text"] for d in drafts]
+    notes = [d["notes"] for d in drafts]
     sent = sent_version(turn, texts[-1]) if turn else None
     if sent:
         same = [name for name, text in zip(names, texts) if sentences(text) == sentences(sent)]
         names.append(f"Sent (same as {same[-1]})" if same else "Sent (not checked in this form)")
         texts.append(sent)
-    wrote = " ".join(turn["reader_wrote"].split())[:300] if turn else "?"
-    out = [f"# {' → '.join(names)}", f"You wrote: *{wrote}*", "Lines with - were taken out, lines with + are new."]
-    if not sent:
-        out.append("Not sent yet when this page was written. Run `drafts.py` to update it.")
-    for i in range(1, len(texts)):
-        out += [f"## {names[i - 1]} → {names[i]}", changes(texts[i - 1], texts[i])]
-    out += ["## Notes on each draft", "\n".join(f"- [{name}]({d['log']})" for name, d in zip(names, drafts))]
-    out += [f"## {names[-1]}, whole text", texts[-1].strip()]
+        notes.append("")
+    out = [f"# {' → '.join(names)}"]
+    if turn:
+        out.append(f"You wrote: *{' '.join(turn['reader_wrote'].split())[:300]}*")
+        if not sent:
+            out.append("Not sent yet when this page was written. Run `drafts.py` to update it.")
+    for i, (name, text, note) in enumerate(zip(names, texts, notes)):
+        out += ["---", f"## {name}", text.strip()]
+        if i:
+            out += [f"### What changed since draft {i}", "Lines with - were taken out, lines with + are new.", changes(texts[i - 1], text)]
+        if note:
+            out += [f"### Notes on draft {i + 1}", note]
     return "\n\n".join(out) + "\n"
 
 
-def write_pages(folder=REPLIES, session=None):
-    """One page per reply, named after its first draft. Returns them, newest last. session: only the replies of this one."""
-    notes = [json.loads(line) for line in (folder / NOTES).read_text().splitlines()] if (folder / NOTES).exists() else []
-    key = lambda n: (n["session"], n["turn"])
+def write_page(drafts, turn):
+    """Named after the first draft, so later drafts land in the same file."""
+    REPLIES.mkdir(parents=True, exist_ok=True)
+    target = REPLIES / f"{drafts[0]['written']}.md"
+    target.write_text(page(drafts, turn))
+    return target
+
+
+def write_pages(session=None):
+    """Update the page of every reply. Returns them, newest last. session: only the replies of this one."""
+    kept = [json.loads(line) for line in DRAFTS.read_text().splitlines()] if DRAFTS.exists() else []
+    of_replies = sorted((d for d in kept if d["session"]), key=lambda d: (d["session"], d["turn"]))
     pages = []
-    for file, of_session in groupby(sorted(notes, key=key), key=lambda n: n["session"]):
+    for file, of_session in groupby(of_replies, key=lambda d: d["session"]):
         path = pathlib.Path(file)
         if (session and path != session) or not path.exists():  # Claude Code deletes old sessions, their pages stay
             continue
         turns = chat.exchanges(path)
-        for number, drafts in groupby(of_session, key=lambda n: n["turn"]):
-            drafts = list(drafts)
-            target = folder / f"{drafts[0]['log'][:19]}_compare.md"
-            target.write_text(page(drafts, turns[number] if number < len(turns) else None))
-            pages.append(target)
+        for number, drafts in groupby(of_session, key=lambda d: d["turn"]):
+            pages.append(write_page(list(drafts), turns[number] if number < len(turns) else None))
     return sorted(pages)
 
 

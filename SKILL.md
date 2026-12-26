@@ -35,7 +35,7 @@ For everything but READMEs skip step 1 below. Fix the weak lines, check again, u
 **The user comments on the text?** Pass it on with `talk.py FILE comment "..."`, show who agrees, then act on it. The user's word beats the score.
 
 **A chat reply to the user?** Write it to a scratch file and run `reader.py FILE --goal reply --no-voice`. Fix it if the user would not know what happened
-or what to do next: no unexplained names, result first. Check every rewrite again, up to 3 rounds, and send the best one: a rewrite is often worse. Every check is logged in `~/aiprojects/readme-human-reader/replies/` for the user to read. Asked for before and after? Run `drafts.py`: it updates the `_compare.md` pages, with the sent version, and prints the newest.
+or what to do next: no unexplained names, result first. Check every rewrite again, up to 3 rounds, and send the best one: a rewrite is often worse. Every reply has one page with all its drafts in `~/aiprojects/readme-human-reader/replies/` for the user to read. Asked for before and after? Run `drafts.py`: it updates the pages, with the sent version, and prints the newest.
 In Claude Code and Copilot it finds the user's last message by itself and prints `answers what you wrote: N%`. Under about 60%: reread the message, something was missed. Outside of a session use `--chat FILE`.
 
 **Scores are kept** in `~/aiprojects/readme-human-reader/scores.jsonl`. After a change, only the changed line, the next one and the final verdict are asked again; the other lines keep their old scores. `--fresh` asks everything again.

@@ -118,7 +118,7 @@ Only the eyes were compared with real people. What it understands and feels come
 
 For answers in a chat, it also knows your last message and says whether the answer fits it. In a test with 24 real answers from Claude, it always told the right message from a wrong one.
 
-Every checked answer is saved with notes in `~/aiprojects/readme-human-reader/replies/`. The files ending in `_compare.md` show what changed from draft to draft, up to the answer you got. That last step appears with the next check in the same chat, or when you run `drafts.py`.
+Every answer gets one file in `~/aiprojects/readme-human-reader/replies/`, with all its drafts, notes on them, and what changed up to the answer you got. That last step appears with the next check in the same chat, or when you run `drafts.py`.
 
 ## Is it safe?
 

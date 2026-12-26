@@ -32,6 +32,7 @@ import httpx
 
 import chat
 import copilot_mind
+import drafts
 import look
 import scores
 from eyes import eye_trouble, flow, move_eyes, split_bits
@@ -73,7 +74,6 @@ ABILITIES = {
 # What the text is for: the questions a reader arrives with, and what counts as success.
 MINDS = list(json.loads(pathlib.Path(__file__).with_name("minds.json").read_text()))
 CHOSEN = pathlib.Path.home() / ".config/human-reader/model"  # written by Alt+M, see hooks/register.ts
-REPLIES = pathlib.Path.home() / "aiprojects/readme-human-reader/replies"
 
 GOALS = {
     "install": {
@@ -461,10 +461,20 @@ Interest goes from 0 to 4. Average interest {average['interest']:.1f}, clear {av
 ---
 
 {file.read_text()}"""
-    REPLIES.mkdir(parents=True, exist_ok=True)
-    log = REPLIES / f"{written:%Y-%m-%d_%H-%M-%S}_{trip['success'] * 100:.0f}.md"
+    drafts.REPLIES.mkdir(parents=True, exist_ok=True)
+    log = drafts.REPLIES / f"{written:%Y-%m-%d_%H-%M-%S}_{trip['success'] * 100:.0f}.md"
     log.write_text(page)
     return log
+
+
+def compare_drafts(log, text, score):
+    """Puts this draft next to the earlier ones of the same reply. Returns the page, or None outside of a session."""
+    session = chat.this_session()
+    turns = chat.exchanges(session) if session else []
+    if not turns:
+        return None
+    drafts.note(log, text, score, session, len(turns) - 1)
+    return drafts.write_pages(session=session)[-1]
 
 
 async def main():
@@ -536,7 +546,10 @@ async def main():
     if args.goal == "reply":
         if before:
             print(f"answers what you wrote: {answers:.0%} ({' '.join(before['reader_wrote'].split())[:80]!r})")
-        print(f"logged: {log_reply(args.file, bits, trips[0], average, before, answers)}")
+        log = log_reply(args.file, bits, trips[0], average, before, answers)
+        print(f"logged: {log}")
+        if not args.chat and (compared := compare_drafts(log, text, trips[0]["success"])):
+            print(f"compared: {compared}")
 
     if args.json:
         args.json.write_text(json.dumps({

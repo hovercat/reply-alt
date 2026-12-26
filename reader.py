@@ -32,6 +32,7 @@ import httpx
 
 import chat
 import copilot_mind
+import drafts
 import look
 import scores
 from eyes import eye_trouble, flow, move_eyes, split_bits
@@ -73,7 +74,6 @@ ABILITIES = {
 # What the text is for: the questions a reader arrives with, and what counts as success.
 MINDS = list(json.loads(pathlib.Path(__file__).with_name("minds.json").read_text()))
 CHOSEN = pathlib.Path.home() / ".config/human-reader/model"  # written by Alt+M, see hooks/register.ts
-REPLIES = pathlib.Path.home() / "aiprojects/readme-human-reader/replies"
 
 GOALS = {
     "install": {
@@ -440,31 +440,23 @@ def table(rows):
     return "```text\n" + "\n".join(out) + "\n```"
 
 
-def log_reply(file, bits, trip, average, before=None, answers=None):
-    """One page per checked reply, for the user to look at: the score, a note per sentence, the draft."""
-    written = datetime.fromtimestamp(file.stat().st_mtime)
+def log_reply(file, bits, trip, average, answers=None, in_session=True):
+    """Adds the draft and a note per sentence to the page of this reply, for the user to look at."""
     cell = lambda text: text.replace("\n", " ")
     rows = [(b.line, b.text, f"{mean(b, 'interest'):.1f}", f"{mean(b, 'clear'):.0%}", ", ".join(troubles(b) + eye_trouble(b))) for b in bits]
     up, down = turning_points(bits, trip["reader"])
-    wrote = f"\nUli wrote: *{cell(before['reader_wrote'])[:300]}*\n\nDoes the reply answer that? {answers:.0%}\n" if before else ""
-    page = f"""# {trip['success']:.0%}: does the user know what happened and what to do next?
-
-Draft from {written:%Y-%m-%d %H:%M}. Against it: {trip['against']}.
-{wrote}
+    notes = f"""{trip['success']:.0%}: does the user know what happened and what to do next? Against it: {trip['against']}.
+{f"{chr(10)}{answers:.0%}: does it answer what you wrote?{chr(10)}" if answers is not None else ""}
 - Helped most ({up[0]:+.0%}): {cell(up[1].text)[:120]}
 - Hurt most ({down[0]:+.0%}): {cell(down[1].text)[:120]}
 
 {table(rows)}
 
-Interest goes from 0 to 4. Average interest {average['interest']:.1f}, clear {average['clear']:.0%}.
-
----
-
-{file.read_text()}"""
-    REPLIES.mkdir(parents=True, exist_ok=True)
-    log = REPLIES / f"{written:%Y-%m-%d_%H-%M-%S}_{trip['success'] * 100:.0f}.md"
-    log.write_text(page)
-    return log
+Interest goes from 0 to 4. Average interest {average['interest']:.1f}, clear {average['clear']:.0%}."""
+    session = chat.this_session() if in_session else None
+    turns = chat.exchanges(session) if session else []
+    written = f"{datetime.fromtimestamp(file.stat().st_mtime):%Y-%m-%d_%H-%M-%S}"
+    return drafts.keep(written, file.read_text(), trip["success"], notes, session if turns else None, len(turns) - 1)
 
 
 async def main():
@@ -536,7 +528,7 @@ async def main():
     if args.goal == "reply":
         if before:
             print(f"answers what you wrote: {answers:.0%} ({' '.join(before['reader_wrote'].split())[:80]!r})")
-        print(f"logged: {log_reply(args.file, bits, trips[0], average, before, answers)}")
+        print(f"logged: {log_reply(args.file, bits, trips[0], average, answers, in_session=not args.chat)}")
 
     if args.json:
         args.json.write_text(json.dumps({

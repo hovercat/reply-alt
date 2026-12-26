@@ -60,17 +60,20 @@ def in_copilot(session):
 
 
 def exchanges(session):
-    """Every turn of a session: what the assistant had said, what the reader wrote, and the reply (None while in work)."""
+    """Every turn of a session: what the assistant had said, what the reader wrote, and the reply (None while in work).
+
+    "replies" has all of them: a background task that ends later makes the assistant write again."""
     turns, said = [], ""
     for who, text in (in_copilot if session.name == "events.jsonl" else in_claude)(session):
         if who == "assistant":
             said = text
             if turns:
                 turns[-1]["reply"] = said
+                turns[-1]["replies"].append(said)
         elif turns and turns[-1]["reply"] is None:  # a second message while the first is in work
             turns[-1]["reader_wrote"] += "\n" + text
         else:
-            turns.append({"assistant_had_said": said, "reader_wrote": text, "reply": None})
+            turns.append({"assistant_had_said": said, "reader_wrote": text, "reply": None, "replies": []})
     return turns
 
 

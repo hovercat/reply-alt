@@ -1,4 +1,8 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["wordfreq>=3.1"]
+# ///
 """What changed from draft to draft of a chat reply, up to the version that was sent. Prints the newest page.
 
 reader.py keeps every checked draft. The sent version comes from the session file, so it is only there once the reply is.
@@ -7,10 +11,14 @@ reader.py keeps every checked draft. The sent version comes from the session fil
 import difflib
 import json
 import pathlib
+import random
 import re
+import textwrap
+from dataclasses import replace
 from itertools import groupby
 
 import chat
+from eyes import eye_stops, eye_trouble, flow, split_bits
 
 FOLDER = pathlib.Path.home() / "aiprojects/readme-human-reader"
 REPLIES = FOLDER / "replies"  # one page per reply
@@ -44,6 +52,29 @@ def sent_version(turn, draft):
     return max(turn["replies"], key=alike, default=None)
 
 
+def eye_view(text):
+    """Where the eyes stop, sentence by sentence, and how light the text feels."""
+    lines, feelings = [], []
+    for bit in split_bits(text):
+        if bit.kind == "code":
+            continue
+        glide = flow(bit)[0]
+        if bit.kind != "heading":
+            feelings.append(glide)
+        without_links = replace(bit, text=re.sub(r"\]\([^)]*\)", "]", bit.text))
+        # The same sentence always gets the same eyes, so only real changes differ between drafts.
+        stops = eye_stops(without_links, False, random.Random(bit.text))
+        words = " ".join(word if ms else "·" for word, ms in stops)
+        lines += textwrap.wrap(words, 90, initial_indent=f"{glide:+.1f}  ", subsequent_indent=" " * 6)
+        lines += [f"      ^ {trouble}" for trouble in eye_trouble(bit)]
+    glides, heavy = sum(f > 0.2 for f in feelings), sum(f < 0 for f in feelings)
+    return f"""The eyes glide through {glides} of {len(feelings)} lines, {heavy} feel heavy. A · is a word they jump over. The number goes from -1 (stuck) to +1 (glides).
+
+````text
+{chr(10).join(lines)}
+````"""
+
+
 def page(drafts, turn):
     names = [f"Draft {i} ({d['score']:.0%})" for i, d in enumerate(drafts, 1)]
     texts = [d["text"] for d in drafts]
@@ -63,6 +94,7 @@ def page(drafts, turn):
         out += ["---", f"## {name}", text.strip()]
         if i:
             out += [f"### What changed since draft {i}", "Lines with - were taken out, lines with + are new.", changes(texts[i - 1], text)]
+        out += ["### Where the eyes go", eye_view(text)]
         if note:
             out += [f"### Notes on draft {i + 1}", note]
     return "\n\n".join(out) + "\n"
